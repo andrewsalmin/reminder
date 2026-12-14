@@ -10,7 +10,7 @@ from aiogram.types import Message, ReplyKeyboardRemove, ReplyKeyboardMarkup, Key
 from timezonefinder import TimezoneFinder
 
 from keyboards import keyboards
-from utils.db import create_or_update_user, update_timezone
+from utils.db import update_timezone
 from utils.misc import commands, cities, timezones
 
 router = Router()
@@ -24,26 +24,14 @@ class TimezoneSetupStates(StatesGroup):
     waiting_for_timezone_choice = State()
 
 @router.message(CommandStart())
-async def start(message: Message, state: FSMContext, conn: asyncpg.Connection) -> None:
-    try:
-        await state.clear()
+async def start(message: Message, state: FSMContext, is_new_user: bool = False) -> None:
+    await state.clear()
+    text = 'Привет! 👋\nВыбери часовой пояс, чтобы получать напоминания по местному времени.'
+    if is_new_user and not (message.text or '').startswith(('/start', '/set_timezone')):
+        text += '\n\nПосле настройки отправь своё сообщение ещё раз.'
+    await message.answer(text, reply_markup=keyboards.set_timezone_kb)
+    await state.set_state(TimezoneSetupStates.waiting_for_timezone_setting_method)
 
-        await create_or_update_user(message, conn)
-
-        await message.answer(
-            'Привет! 👋\n'
-            'Чтобы я отправлял напоминания в твоём местном времени, выбери один из вариантов:\n\n',
-            reply_markup=keyboards.set_timezone_kb,
-        )
-
-        await state.set_state(TimezoneSetupStates.waiting_for_timezone_setting_method)
-
-    except Exception as e:
-        logger.exception('Ошибка обращения к пользователю: %s.', e)
-        await message.answer(
-            'Ошибка обращения к пользователю 🛑 Попробуй позже',
-            reply_markup=ReplyKeyboardRemove(),
-        )
 
 @router.message(StateFilter(None), Command('set_timezone'))
 async def set_timezone(message: Message, state: FSMContext) -> None:

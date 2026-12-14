@@ -16,13 +16,15 @@ async def create_db_pool(dsn: str) -> AsyncIterator[asyncpg.Pool]:
     finally:
         await pool.close()
 
-async def create_or_update_user(message: Message, conn: asyncpg.Connection) -> None:
-    await conn.execute(
+async def create_or_update_user(message: Message, conn: asyncpg.Connection) -> bool:
+    """Return True only when PostgreSQL inserts a new user."""
+    return await conn.fetchval(
         '''
         INSERT INTO users (telegram_id, username)
         VALUES ($1, $2)
         ON CONFLICT (telegram_id) DO UPDATE
             SET username = EXCLUDED.username
+        RETURNING OLD.id IS NULL
         ''',
         message.from_user.id,
         message.from_user.username,

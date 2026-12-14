@@ -24,7 +24,7 @@ class DbConnectionMiddleware(BaseMiddleware):
             await tx.start()
             try:
                 if isinstance(event, Message) and event.from_user:
-                    await create_or_update_user(event, conn)
+                    data['is_new_user'] = await create_or_update_user(event, conn)
 
                 data['conn'] = conn
                 result = await handler(event, data)
