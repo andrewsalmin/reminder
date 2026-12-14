@@ -1,0 +1,14 @@
+*
+!requirements.txt
+!receiver.py
+!sender.py
+!migrate.py
+!migrations/
+!handlers/
+!keyboards/
+!middlewares/
+!utils/
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.dump

@@ -19,7 +19,7 @@ async def main() -> None:
 
     if not all([token, db_dsn]):
         logger.error('Отсутствуют необходимые переменные окружения ⚠️')
-        return
+        raise SystemExit(1)
 
     bot = Bot(token=token)
     dp = Dispatcher(storage=MemoryStorage())

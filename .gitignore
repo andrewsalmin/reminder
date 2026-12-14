@@ -7,3 +7,9 @@ utils/__pycache__/
 venv/
 .env
 app.log
+
+*.dump
+backup.env
+*.dump.*
+.env.*
+!.env.example

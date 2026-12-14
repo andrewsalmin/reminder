@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export TZ=UTC
+
+forget_expired() {
+  restic forget --host reminder-bot --tag database --path /bot.dump \
+    --keep-hourly 24 --keep-daily 7 --keep-weekly 4 --keep-monthly 12 "$@"
+}
+
+maintain_repository() {
+  # Forget every hour, but avoid repacking the repository after each backup.
+  forget_expired || return 1
+  local today
+  today=$(date -u +%F) || return 1
+  if [[ ! -f /tmp/last_prune || $(< /tmp/last_prune) != "$today" ]]; then
+    restic prune || return 1
+    printf '%s\n' "$today" > /tmp/last_prune
+  fi
+}
+
+# Allow the isolated retention test to use the same policy without starting the loop.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+  return 0
+fi
+
+: "${RESTIC_REPOSITORY:?Missing RESTIC_REPOSITORY in backup.env}"
+: "${RESTIC_PASSWORD:?Missing RESTIC_PASSWORD in backup.env}"
+
+: "${AWS_ACCESS_KEY_ID:?Missing AWS_ACCESS_KEY_ID in backup.env}"
+: "${AWS_SECRET_ACCESS_KEY:?Missing AWS_SECRET_ACCESS_KEY in backup.env}"
+export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-ru-central1}"
+if [[ $RESTIC_REPOSITORY != s3:https://*/* || $RESTIC_REPOSITORY == *YOUR_BUCKET* ]]; then
+  echo "Set RESTIC_REPOSITORY to the HTTPS S3 bucket path in backup.env" >&2
+  exit 1
+fi
+
+case "${1:-}" in
+  preview) forget_expired --dry-run ;;
+  once)
+    file=$(mktemp)
+    trap 'rm -f "$file"' EXIT
+    pg_dump -Fc -f "$file"
+    pg_restore --list "$file" >/dev/null
+    restic backup --host reminder-bot --tag database --stdin --stdin-filename bot.dump < "$file"
+    touch /tmp/last_success
+    ;;
+  loop)
+    while true; do
+      if bash "$0" once; then
+        if ! maintain_repository; then
+          echo "Retention failed, retry after the next successful backup" >&2
+        fi
+        sleep 3600
+      else
+        echo "Backup failed, retry in 5 minutes" >&2
+        sleep 300
+      fi
+    done
+    ;;
+  restic) shift; exec restic "$@" ;;
+  *) exit 2 ;;
+esac

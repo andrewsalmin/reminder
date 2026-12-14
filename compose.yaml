@@ -1,0 +1,93 @@
+name: reminder-bot
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-env: &connection
+  DATABASE_URL: postgresql://reminder_app:${REMINDER_APP_PASSWORD:?Set REMINDER_APP_PASSWORD}@db:5432/reminder
+
+x-python: &python
+  build: .
+  logging: *logs
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-bot: &bot
+  <<: *python
+  restart: unless-stopped
+  stop_grace_period: 45s
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+  environment:
+    <<: *connection
+    BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN}
+
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      POSTGRES_DB: reminder
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      REMINDER_APP_PASSWORD: ${REMINDER_APP_PASSWORD:?Set REMINDER_APP_PASSWORD}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "reminder_app", "-d", "reminder"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *python
+    environment: *connection
+    command: ["python", "migrate.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+  receiver:
+    <<: *bot
+    command: ["python", "receiver.py"]
+  sender:
+    <<: *bot
+    command: ["python", "sender.py"]
+  backup:
+    profiles: ["backup"]
+    build: ./backup
+    restart: unless-stopped
+    init: true
+    logging: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file:
+      - path: ./backup.env
+        required: false
+    environment:
+      PGHOST: db
+      PGUSER: reminder_app
+      PGDATABASE: reminder
+      PGPASSWORD: ${REMINDER_APP_PASSWORD:?Set REMINDER_APP_PASSWORD}
+      PGCONNECT_TIMEOUT: "10"
+      RESTIC_CACHE_DIR: /tmp/restic
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp -maxdepth 1 -name last_success -mmin -90 | grep -q last_success"]
+      interval: 5m
+      timeout: 5s
+      retries: 1
+volumes:
+  pgdata:

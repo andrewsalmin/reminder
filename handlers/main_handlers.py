@@ -55,7 +55,7 @@ async def show_timezone(message: Message, conn: asyncpg.Connection) -> None:
     try:
         user = await get_user(message.from_user.id, conn)
 
-        if timezone:
+        if user and user['timezone']:
             await message.answer(
                 f'Твой часовой пояс: {user['timezone']} 🌐',
                 reply_markup=ReplyKeyboardRemove(),

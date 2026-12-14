@@ -7,7 +7,10 @@ from aiogram.types import Message
 
 @asynccontextmanager
 async def create_db_pool(dsn: str) -> AsyncIterator[asyncpg.Pool]:
-    pool = await asyncpg.create_pool(dsn=dsn)
+    pool = await asyncpg.create_pool(
+        dsn=dsn, min_size=1, max_size=5, timeout=10, command_timeout=30,
+        server_settings={'timezone': 'UTC'},
+    )
     try:
         yield pool
     finally:
@@ -34,33 +37,11 @@ async def get_user(telegram_id: int, conn: asyncpg.Connection) -> Optional[async
         telegram_id,
     )
 
-async def get_all_reminders(now_utc: datetime, conn: asyncpg.Connection) -> list[asyncpg.Record]:
-    return await conn.fetch(
-        '''
-        SELECT r.id, u.telegram_id, r.text
-        FROM reminders r
-        JOIN users u ON r.user_id = u.id
-        WHERE r.sent = FALSE AND r.remind_at <= $1
-        ORDER BY remind_at, created_at
-        ''',
-        now_utc,
-    )
-
-async def update_reminder_status(reminder_id: int, conn: asyncpg.Connection) -> None:
-    await conn.execute(
-        '''
-        UPDATE reminders
-        SET sent = TRUE
-        WHERE id = $1
-        ''',
-        reminder_id,
-    )
-
 async def get_user_reminders(user_id: int, conn: asyncpg.Connection) -> list[asyncpg.Record]:
     return await conn.fetch(
         '''
         SELECT * FROM reminders
-        WHERE user_id = $1 AND remind_at > NOW() AT TIME ZONE 'UTC'
+        WHERE user_id = $1 AND remind_at > NOW()
         ORDER BY remind_at, created_at
         ''',
         user_id,
@@ -78,7 +59,7 @@ async def get_user_reminder(reminder_id: int, user_id: int, conn: asyncpg.Connec
     return await conn.fetchrow(
         '''
         SELECT * FROM reminders
-        WHERE id = $1 AND user_id = $2 AND remind_at > NOW() AT TIME ZONE 'UTC'
+        WHERE id = $1 AND user_id = $2 AND remind_at > NOW()
         ''',
         reminder_id,
         user_id,
@@ -88,7 +69,7 @@ async def get_nearest_user_reminder(user_id: int, conn: asyncpg.Connection) -> O
     return await conn.fetchrow(
         '''
         SELECT * FROM reminders
-        WHERE user_id = $1 AND remind_at > NOW() AT TIME ZONE 'UTC'
+        WHERE user_id = $1 AND remind_at > NOW()
         ORDER BY remind_at, created_at
         LIMIT 1
         ''',
