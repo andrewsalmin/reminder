@@ -35,6 +35,10 @@ if [[ $RESTIC_REPOSITORY != s3:https://*/* || $RESTIC_REPOSITORY == *YOUR_BUCKET
   exit 1
 fi
 
+# A one-off check needs its cache parent before Restic creates a temporary directory.
+export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-/tmp/restic}"
+mkdir -p -- "$RESTIC_CACHE_DIR"
+
 case "${1:-}" in
   preview) forget_expired --dry-run ;;
   once)
