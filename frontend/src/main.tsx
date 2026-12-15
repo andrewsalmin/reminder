@@ -8,7 +8,11 @@ import { randomPlaceholder } from './examples'
 
 type Page = 'list' | 'edit' | 'settings'
 type Past = Pick<Item, 'id' | 'text' | 'remind_at'> & {sent_at:string|null, failed_at:string|null}
-type Run = (work: () => Promise<void>) => void
+type Actions = {
+  run: (key: string, work: () => Promise<void>) => void
+  busy: (key: string) => boolean
+}
+type Remove = (items: Item[], key: string) => void
 const names: Record<string, string> = {
   'Europe/Moscow': 'Москва', 'Asia/Yekaterinburg': 'Екатеринбург', 'Europe/Minsk': 'Минск',
   'Asia/Yerevan': 'Ереван', 'Asia/Tbilisi': 'Тбилиси', UTC: 'UTC'
@@ -28,11 +32,14 @@ function heading(day: string, today: string) {
     year: day.slice(0,4) === today.slice(0,4) ? undefined : 'numeric'})
 }
 
-function Editor({item, zone, run, finish, remove, draft}: {
+function Editor({item, zone, actions, finish, remove, draft}: {
   draft: string
-  item?: Item, zone: string, run: Run, finish: () => Promise<void>, remove: (items: Item[]) => void
+  item?: Item, zone: string, actions: Actions, finish: (saved?: Item) => Promise<void>, remove: Remove
 }) {
-  const initial = item ? local(zone, new Date(item.remind_at)) : {date:'', time:''}
+  const changes = useRef(0)
+  const [saveKey] = useState(() => 'save:' + (item?.id ?? crypto.randomUUID()))
+  const deleteKey = 'delete:' + item?.id
+  const [initial] = useState(() => item ? local(zone, new Date(item.remind_at)) : {date:'', time:''})
   const [text, setText] = useState(item?.text ?? draft)
   const [placeholder] = useState(() => item ? 'Текст напоминания' : randomPlaceholder())
   const [date, setDate] = useState(initial.date)
@@ -51,28 +58,38 @@ function Editor({item, zone, run, finish, remove, draft}: {
     return () => { active = false; clearTimeout(timer) }
   }, [text, item, draft])
   function delay(minutes: number) {
+    changes.current++
     const next = local(zone, new Date(Date.now() + minutes * 60000))
     setDate(next.date)
     setTime(next.time)
   }
   function save() {
-    run(async () => {
+    const revision = changes.current
+    actions.run(saveKey, async () => {
       const body = { text, local: date + 'T' + time, timezone: zone }
-      if (item) await api('reminders/' + item.id, {...body, version: item.version}, 'PATCH')
-      else {
+      let id: number
+      if (item) {
+        id = item.id
+        await api('reminders/' + item.id, {...body, version: item.version}, 'PATCH')
+      } else {
         const payload = JSON.stringify(body)
         if (key.current.payload !== payload) key.current = {payload, id: crypto.randomUUID()}
-        await api('reminders', {...body, request_id: key.current.id})
+        const created = await api<{id:number}>('reminders', {...body, request_id: key.current.id})
+        id = created.id
       }
-      await finish()
+      // Keep edits made during the request attached to the saved reminder.
+      await finish(revision === changes.current ? undefined : {
+        id, version: (item?.version ?? 0) + 1, text, remind_at: body.local, retry_at: null
+      })
     })
   }
   const preview = hint && suggestionPreview(today, time, hint)
-  return <form onSubmit={e => { e.preventDefault(); save() }}>
+  return <form onChangeCapture={() => changes.current++} onSubmit={e => { e.preventDefault(); save() }}>
     <textarea autoFocus={!item} aria-label="Текст напоминания" maxLength={4000} value={text}
       onChange={e => {setText(e.target.value); setHint(null)}}
       placeholder={placeholder}/>
     {hint && preview && <button type="button" className="hint schedule-hint" onClick={() => {
+      changes.current++
       setDate(preview.date)
       setTime(preview.time)
       setText(hint.text)
@@ -96,10 +113,10 @@ function Editor({item, zone, run, finish, remove, draft}: {
     <div className="choices">
       <button type="button" onClick={() => delay(15)}><span>+15 мин</span></button>
       <button type="button" onClick={() => delay(60)}><span>+1 час</span></button>
-      <button type="button" onClick={() => setDate(tomorrow(today))}><span>Завтра</span></button>
+      <button type="button" onClick={() => {changes.current++; setDate(tomorrow(today))}}><span>Завтра</span></button>
     </div>
-    {item && <button type="button" className="danger" onClick={() => remove([item])}><Trash2/><span>Удалить</span></button>}
-    <footer><button className="primary" disabled={!text.trim() || !date || !time}>
+    {item && <button type="button" className="danger" disabled={actions.busy(deleteKey)} onClick={() => remove([item], deleteKey)}><Trash2/><span>Удалить</span></button>}
+    <footer><button className="primary" disabled={actions.busy(saveKey) || !text.trim() || !date || !time}>
       <span>{item ? 'Сохранить изменения' : 'Создать напоминание'}</span>
     </button></footer>
   </form>
@@ -125,6 +142,7 @@ function ZoneDialog({zone, target, example, cancel, apply}: {
     return () => el.close()
   }, [])
   async function confirmChange() {
+    if (saving) return
     setSaving(true)
     try { await apply(mode) }
     catch (e) {
@@ -133,10 +151,10 @@ function ZoneDialog({zone, target, example, cancel, apply}: {
     }
   }
   return <dialog className="zone-dialog" ref={dialog} aria-labelledby="zone-title"
-    onCancel={e => {e.preventDefault(); if (!saving) cancel()}}>
+    onCancel={e => {e.preventDefault(); cancel()}}>
     <h2 id="zone-title">Как перенести напоминания?</h2>
     <p>{zoneLabel(zone)} → {zoneLabel(target)}</p>
-    <fieldset disabled={saving}>
+    <fieldset>
       {(['local', 'instant'] as const).map(value => <label key={value}>
         <input type="radio" name="zone-mode" checked={mode === value}
           onChange={() => {select(value); setError('')}}/>
@@ -146,31 +164,40 @@ function ZoneDialog({zone, target, example, cancel, apply}: {
       </label>)}
       <p>Пример для ближайшего напоминания. Выбор действует на все будущие напоминания.</p>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" onClick={confirmChange}><span>{saving ? 'Сохраняем…' : 'Применить'}</span></button>
-      <button className="cancel" onClick={cancel}><span>Отмена</span></button>
+      <button className="primary" disabled={saving} onClick={confirmChange}><span>{saving ? 'Сохраняем…' : 'Применить'}</span></button>
+      <button className="cancel" onClick={cancel}><span>{saving ? 'Закрыть' : 'Отмена'}</span></button>
     </fieldset>
   </dialog>
 }
 
-function Preferences({zone, run, refresh, writable, grant, items, remove}: {
-  zone: string, run: Run, refresh: () => Promise<void>, writable: boolean, grant: () => void
-  items: Item[], remove: (items: Item[]) => void
+function Preferences({zone, actions, refresh, writable, grant, items, remove}: {
+  zone: string, actions: Actions, refresh: () => Promise<void>, writable: boolean, grant: () => void
+  items: Item[], remove: Remove
 }) {
+  const {busy, run} = actions
+  const choice = useRef(0)
+  useEffect(() => () => {choice.current++}, [])
   const [zones, setZones] = useState<string[]>([])
   const [query, search] = useState('')
   const [pending, setPending] = useState<{target:string, example:string} | null>(null)
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'Авто')
   async function changeZone(target: string, mode: ZoneMode | 'empty') {
+    const id = choice.current
     const params = new URLSearchParams({zone:target, source:zone, mode})
     await api('timezone?' + params, undefined, 'PUT')
+    if (id !== choice.current) return
     setPending(null)
     setZones([])
     search('')
   }
-  async function choose(target: string | null) {
+  async function choose(value: string | Promise<string | null>) {
+    const id = ++choice.current
+    const target = await value
+    if (choice.current !== id) return
     if (!target) throw new Error('Выберите часовой пояс вручную')
     if (target === zone) {setZones([]); search(''); return}
     const latest = await api<List>('reminders')
+    if (choice.current !== id) return
     if (latest.timezone !== zone) {
       await refresh()
       throw new Error('Часовой пояс изменился. Повторите выбор')
@@ -183,23 +210,30 @@ function Preferences({zone, run, refresh, writable, grant, items, remove}: {
     }
   }
   return <div className="preferences">
-    {pending && <ZoneDialog zone={zone} {...pending} cancel={() => setPending(null)}
-      apply={async mode => {await changeZone(pending.target, mode); run(refresh)}}/>}
+    {pending && <ZoneDialog zone={zone} {...pending} cancel={() => {choice.current++; setPending(null)}}
+      apply={async mode => {await changeZone(pending.target, mode); run('zone-refresh', refresh)}}/>}
     <section>
-      <button aria-expanded={zones.length > 0} onClick={() => run(async () => setZones(zones.length ? [] : await api<string[]>('zones')))}>
+      <button aria-expanded={zones.length > 0} disabled={busy('zones')} onClick={() => run('zones', async () => {
+        const id = ++choice.current
+        const options = zones.length ? [] : await api<string[]>('zones')
+        if (choice.current === id) setZones(options)
+      })}>
         <Globe/><span>Часовой пояс<small>{zoneInfo(zone)}</small></span><ChevronRight/>
       </button>
       {zones.length > 0 && <div className="picker">
         <input type="search" placeholder="Город или часовой пояс" value={query} onChange={e => search(e.target.value)}/>
-        <button onClick={() => run(() => choose(deviceZone))}>Как на устройстве</button>
+        <button disabled={busy('device')} onClick={() => run('device', () => choose(deviceZone))}>Как на устройстве</button>
         {Array.from(new Set([...Object.keys(names), ...zones])).filter(z =>
           (zoneLabel(z) + ' ' + z).toLowerCase().includes(query.toLowerCase())).map(z =>
-            <button key={z} onClick={() => run(() => choose(z))}>{zoneLabel(z)}</button>)}
+            <button key={z} disabled={busy(z)} onClick={() => run(z, () => choose(z))}>{zoneLabel(z)}</button>)}
       </div>}
-      <button onClick={() => run(async () => choose(await locate()))}><MapPin/>По геолокации<ChevronRight/></button>
+      <button disabled={busy('locate')} onClick={() => run('locate', () => choose(locate()))}><MapPin/>По геолокации<ChevronRight/></button>
     </section>
-    <section><button disabled={writable} onClick={() => {
-      if (tg?.isVersionAtLeast('6.9')) tg.requestWriteAccess(ok => {if (ok) grant()})
+    <section><button disabled={writable || busy('grant')} onClick={() => {
+      const telegram = tg
+      if (telegram?.isVersionAtLeast('6.9')) run('grant', () => new Promise<void>(resolve => {
+        telegram.requestWriteAccess(ok => {if (ok) grant(); resolve()})
+      }))
       else alert('Отправьте боту /start и откройте приложение снова')
     }}><Bell/><span>Уведомления<small>{writable && <Check className="success"/>}{writable ? 'Telegram подключён' : 'Разрешить сообщения'}</small></span>{!writable && <ChevronRight/>}</button></section>
     <section className="theme">Оформление
@@ -210,8 +244,8 @@ function Preferences({zone, run, refresh, writable, grant, items, remove}: {
     </section>
     <Help year={Number(local(zone).date.slice(0, 4)) + 1}/>
     {items.length > 0 && <details><summary><ListChecks/>Управление списком<ChevronRight/></summary>
-      <button onClick={() => remove([items[0]])}><Clock3 aria-hidden="true"/><span>Удалить ближайшее</span></button>
-      <button onClick={() => remove(items)}><Trash2 aria-hidden="true"/><span>Удалить все предстоящие</span></button>
+      <button disabled={busy('nearest')} onClick={() => remove([items[0]], 'nearest')}><Clock3 aria-hidden="true"/><span>Удалить ближайшее</span></button>
+      <button disabled={busy('all')} onClick={() => remove(items, 'all')}><Trash2 aria-hidden="true"/><span>Удалить все предстоящие</span></button>
     </details>}
   </div>
 }
@@ -248,8 +282,8 @@ function Help({year}: {year: number}) {
   </details>
 }
 
-function History({items, zone, repeat, remove}: {
-  items: Past[], zone: string, repeat: (text:string) => void, remove: (row?:Past) => void
+function History({items, zone, repeat, remove, busy}: {
+  items: Past[], zone: string, repeat: (text:string) => void, remove: (row?:Past) => void, busy: Actions['busy']
 }) {
   const [selected, select] = useState<number>()
   const groups = new Map<string, Past[]>()
@@ -272,53 +306,91 @@ function History({items, zone, repeat, remove}: {
         </button>
         {selected === row.id && <div className="history-actions">
           <button onClick={() => repeat(row.text)}><Plus/><span>Создать снова</span></button>
-          <button onClick={() => remove(row)}><Trash2/><span>Удалить</span></button>
+          <button disabled={busy('past:' + row.id)} onClick={() => remove(row)}><Trash2/><span>Удалить</span></button>
         </div>}
       </div>)}</section>
     </div>)}
-    <button className="danger clear" onClick={() => remove()}><Trash2/><span>Очистить историю</span></button>
+    <button className="danger clear" disabled={busy('past:all')} onClick={() => remove()}><Trash2/><span>Очистить историю</span></button>
   </>
 }
 
 function App() {
+  const [showHistory, setShowHistory] = useState(false)
   const [past, setPast] = useState<Past[] | null>(null)
   const [draft, setDraft] = useState('')
   const [list, setList] = useState<List>()
   const [page, setPage] = useState<Page>('list')
   const [item, select] = useState<Item>()
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(new Set<string>())
+  const active = useRef(new Set<string>())
+  const screen = useRef(0)
+  const currentScreen = screen.current
+  const historyTab = useRef(false)
   const [error, setError] = useState('')
   const [writable, setWritable] = useState(false)
-  const lock = useRef(false)
-  const run: Run = async work => {
-    if (lock.current) return
-    lock.current = true
-    setBusy(true); setError('')
+  const request = useRef(0)
+  const busy = (key: string) => pending.has(key)
+  const run: Actions['run'] = async (key, work) => {
+    if (active.current.has(key)) return
+    active.current.add(key)
+    setPending(new Set(active.current))
+    setError('')
     try { await work() }
-    catch (e) {setError(e instanceof Error ? e.message : 'Не удалось выполнить запрос')}
-    finally {setBusy(false); lock.current = false}
+    catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось выполнить запрос')
+    } finally {
+      active.current.delete(key)
+      setPending(new Set(active.current))
+    }
   }
-  async function refresh(history = past !== null) {
-    const [next, records] = await Promise.all([api<List>('reminders'), history ? api<Past[]>('history') : null])
-    setList(next)
-    setPast(records)
+  const actions = {run, busy}
+  async function refresh(history = historyTab.current) {
+    // Ignore late responses after navigation or a write.
+    const id = ++request.current
+    try {
+      const [next, records] = await Promise.all([api<List>('reminders'), history ? api<Past[]>('history') : null])
+      if (id !== request.current) return
+      setList(next)
+      if (records) setPast(records)
+    } catch (e) {
+      if (id === request.current) throw e
+    }
   }
-  async function finish() {await refresh(false); setPage('list')}
+  function reload(history = showHistory) {
+    setError('')
+    historyTab.current = history
+    setShowHistory(history)
+    refresh(history).catch(e => setError(e instanceof Error ? e.message : 'Не удалось обновить список'))
+  }
+  async function finish(saved?: Item) {
+    if (currentScreen === screen.current) {
+      if (saved) select(saved)
+      else {
+        screen.current++
+        setPage('list')
+        reload(false)
+        return
+      }
+    }
+    await refresh()
+  }
   function deletePast(row?: Past) {
     if (!past || !confirm(row ? 'Удалить из истории «' + row.text + '»?' :
       'Очистить историю (' + past.length + ')? Восстановить записи будет нельзя. Предстоящие напоминания сохранятся.')) return
-    run(async () => {
-      await api('history/delete', row ? [row.id] : past.map(i => i.id))
-      await refresh(true)
+    const ids = new Set(row ? [row.id] : past.map(i => i.id))
+    run('past:' + (row?.id ?? 'all'), async () => {
+      await api('history/delete', [...ids])
+      setPast(records => records?.filter(record => !ids.has(record.id)) ?? null)
+      await refresh()
     })
   }
-  useEffect(() => {run(async () => {setWritable(await login()); await refresh()})}, [])
+  useEffect(() => {run('login', async () => {setWritable(await login()); await refresh()})}, [])
   function back() {
-    if (lock.current) return
     const dialog = document.querySelector('dialog[open]')
     if (dialog) {dialog.dispatchEvent(new Event('cancel', {cancelable:true})); return}
+    screen.current++
     setPage('list')
-    run(refresh)
+    reload()
   }
   useEffect(() => {
     if (page === 'list' || !tg?.isVersionAtLeast('6.1')) return
@@ -328,7 +400,7 @@ function App() {
     return () => {button.offClick(back); button.hide()}
   }, [page])
   useEffect(() => {
-    function resume() {if (!document.hidden && page === 'list' && list) run(refresh)}
+    function resume() {if (!document.hidden && page === 'list' && list) reload()}
     document.addEventListener('visibilitychange', resume)
     const timer = setInterval(() => {
       if (list?.items.some(i => Date.parse(i.retry_at || i.remind_at) <= Date.now())) resume()
@@ -337,11 +409,17 @@ function App() {
       document.removeEventListener('visibilitychange', resume)
       clearInterval(timer)
     }
-  }, [page, list])
-  function edit(i?: Item, text = '') {select(i); setDraft(text); setPage('edit'); setError('')}
-  function remove(items: Item[]) {
+  }, [page, list, showHistory])
+  function openPage(next: 'edit' | 'settings') {
+    request.current++
+    screen.current++
+    setPage(next)
+    setError('')
+  }
+  function edit(i?: Item, text = '') {select(i); setDraft(text); openPage('edit')}
+  function remove(items: Item[], key: string) {
     if (!confirm(items.length === 1 ? 'Удалить «' + items[0].text + '»?' : 'Удалить все напоминания (' + items.length + ')?')) return
-    run(async () => {
+    run(key, async () => {
       await api('reminders/delete', items.map(({id,version}) => ({id,version})))
       await finish()
     })
@@ -355,27 +433,28 @@ function App() {
   }
   useEffect(() => {window.scrollTo(0, 0)}, [page])
   return <main className={'page-' + page}>
-    <fieldset disabled={busy}>
+    <fieldset>
       <header className={page !== 'list' ? 'subpage' : undefined}>
         {page !== 'list' && !tg?.isVersionAtLeast('6.1') && <button aria-label="Назад" onClick={back}><ChevronLeft/></button>}
         {page === 'list' ? <nav aria-label="Напоминания">
           {['Предстоящие', 'История'].map((label, i) => <button key={label}
-            disabled={!list} aria-pressed={Boolean(i) === (past !== null)}
-            onClick={() => run(() => refresh(Boolean(i)))}><span>{label}</span></button>)}
+            disabled={!list} aria-pressed={Boolean(i) === showHistory}
+            onClick={() => reload(Boolean(i))}><span>{label}</span></button>)}
         </nav> : <h1 className={page === 'edit' && item ? 'edit-title' : undefined}>
           {page === 'settings' ? 'Настройки' : item ? 'Изменить напоминание' : 'Новое напоминание'}
         </h1>}
-        {page === 'list' && list && <button aria-label="Настройки" onClick={() => setPage('settings')}><Settings/></button>}
+        {page === 'list' && list && <button aria-label="Настройки" onClick={() => openPage('settings')}><Settings/></button>}
       </header>
       {error && <p role="alert">{error}
-        {list && page === 'list' && <button onClick={() => run(refresh)}>Обновить список</button>}
+        {list && page === 'list' && <button onClick={() => reload()}>Обновить список</button>}
       </p>}
       {!list ? !error && <p>Загружаем…</p> : page === 'edit' ?
-        <Editor item={item} draft={draft} zone={zone} run={run} finish={finish} remove={remove}/> :
-        page === 'settings' ? <Preferences zone={zone} run={run} refresh={refresh} writable={writable} grant={() => setWritable(true)} items={list.items} remove={remove}/> :
-        past !== null ? <History items={past} zone={zone} repeat={text => edit(undefined, text)} remove={deletePast}/> :
+        <Editor item={item} draft={draft} zone={zone} actions={actions} finish={finish} remove={remove}/> :
+        page === 'settings' ? <Preferences zone={zone} actions={actions} refresh={refresh} writable={writable} grant={() => setWritable(true)} items={list.items} remove={remove}/> :
+        showHistory ? (past ? <History busy={busy} items={past} zone={zone} repeat={text => edit(undefined, text)} remove={deletePast}/> :
+          !error && <p role="status">Загружаем историю…</p>) :
         <>
-          {!writable && <button className="hint" onClick={() => setPage('settings')}>Проверить разрешение на уведомления ›</button>}
+          {!writable && <button className="hint" onClick={() => openPage('settings')}>Проверить разрешение на уведомления ›</button>}
           {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Пока нет напоминаний</h2>Нажмите «Создать», чтобы добавить первое.</div>}
           {[...groups].map(([day, items]) => <div key={day}>
             <h2>{heading(day, local(zone).date).replace(', ', ' · ')}</h2>
