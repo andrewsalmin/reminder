@@ -51,7 +51,7 @@ async def start_delete_reminder(message: Message, state: FSMContext, conn: async
                     reply_markup=keyboards.confirm_delete_reminder_kb,
                 )
 
-                await state.update_data(reminders_id=[reminder['id']])
+                await state.update_data(versions={reminder['id']: reminder['version']})
                 await state.set_state(DeleteRemindersStates.waiting_for_delete_confirmation)
         elif command == 'delete_all_reminders':
             if await has_reminders(message, conn):
@@ -65,7 +65,7 @@ async def start_delete_reminder(message: Message, state: FSMContext, conn: async
                     reply_markup=keyboards.confirm_delete_reminder_kb,
                 )
 
-                await state.update_data(reminders_id=[reminder['id'] for reminder in reminders])
+                await state.update_data(versions={r['id']: r['version'] for r in reminders})
                 await state.set_state(DeleteRemindersStates.waiting_for_delete_confirmation)
 
     except Exception as e:
@@ -106,7 +106,7 @@ async def process_delete_reminder(message: Message, state: FSMContext, conn: asy
             reply_markup=keyboards.confirm_delete_reminder_kb,
         )
 
-        await state.update_data(reminders_id=[reminder_id])
+        await state.update_data(versions={reminder_id: reminder['version']})
         await state.set_state(DeleteRemindersStates.waiting_for_delete_confirmation)
 
     except Exception as e:
@@ -131,32 +131,20 @@ async def confirm_delete_reminder(message: Message, state: FSMContext, conn: asy
         user = await get_user(message.from_user.id, conn)
 
         data = await state.get_data()
-        reminders_id = data.get('reminders_id')
+        versions = data['versions']
 
-        count = 0
-        for reminder_id in reminders_id:
-            deleted = await delete_user_reminder(reminder_id, user['id'], conn)
-            _, count_str = deleted.split()
-            count += int(count_str)
+        reminders_id = await delete_user_reminder(versions, user['id'], conn)
+        count = len(reminders_id)
 
         if count == 0:
-            if len(reminders_id) == 1:
-                answer = 'Напоминание уже было удалено ⚠️'
-            else:
-                answer = 'Напоминания уже были удалены ⚠️'
-            await message.answer(
-                answer,
-                reply_markup=ReplyKeyboardRemove(),
-            )
+            answer = 'Список изменился. Проверь напоминания ещё раз ⚠️'
+        elif count == 1:
+            answer = f'Напоминание #{reminders_id[0]} успешно удалено 🗑'
         else:
-            if len(reminders_id) == 1:
-                answer = f'Напоминание #{reminders_id[0]} успешно удалено 🗑'
-            else:
-                answer = f'Напоминания {', '.join([f'#{reminder_id}' for reminder_id in sorted(reminders_id)])} успешно удалены 🗑'
-            await message.answer(
-                answer,
-                reply_markup=ReplyKeyboardRemove(),
-            )
+            answer = f'Удалено напоминаний: {count} 🗑'
+        if 0 < count < len(versions):
+            answer += '\nИзменённые или отправленные напоминания сохранены.'
+        await message.answer(answer, reply_markup=ReplyKeyboardRemove())
 
         await state.clear()
 

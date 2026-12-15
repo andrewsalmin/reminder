@@ -16,3 +16,7 @@ backup.env
 
 # Local volume bindings for existing installations
 /compose.override.yaml
+/.local-test/
+/.local-report.json
+/frontend/node_modules/
+/frontend/dist/

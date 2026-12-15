@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Optional, AsyncIterator
+from uuid import UUID
 
 import asyncpg
 from aiogram.types import Message
@@ -49,12 +50,15 @@ async def get_user_reminders(user_id: int, conn: asyncpg.Connection) -> list[asy
         user_id,
     )
 
-async def add_user_reminder(user_id: int, remind_text: str, remind_at: datetime, conn: asyncpg.Connection) -> None:
-    await conn.execute(
-        'INSERT INTO reminders (user_id, text, remind_at) VALUES ($1, $2, $3)',
-        user_id,
-        remind_text,
-        remind_at,
+async def add_user_reminder(
+    user_id: int, remind_text: str, remind_at: datetime,
+    conn: asyncpg.Connection | asyncpg.Pool, request_id: UUID | None = None,
+) -> int | None:
+    return await conn.fetchval(
+        """INSERT INTO reminders (user_id, text, remind_at, request_id)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (user_id, request_id) DO NOTHING RETURNING id""",
+        user_id, remind_text, remind_at, request_id,
     )
 
 async def get_user_reminder(reminder_id: int, user_id: int, conn: asyncpg.Connection) -> Optional[asyncpg.Record]:
@@ -78,15 +82,16 @@ async def get_nearest_user_reminder(user_id: int, conn: asyncpg.Connection) -> O
         user_id,
     )
 
-async def delete_user_reminder(reminder_id: int, user_id: int, conn: asyncpg.Connection) -> str:
-    return await conn.execute(
-        '''
-        DELETE FROM reminders
-        WHERE id = $1 AND user_id = $2
-        ''',
-        reminder_id,
-        user_id,
+async def delete_user_reminder(
+    versions: dict[int, int], user_id: int, conn: asyncpg.Connection,
+) -> list[int]:
+    rows = await conn.fetch(
+        """DELETE FROM reminders r USING unnest($2::int[], $3::int[]) AS chosen(id,version)
+           WHERE r.user_id=$1 AND r.id=chosen.id AND r.version=chosen.version
+               AND NOT r.sent AND r.failed_at IS NULL RETURNING r.id""",
+        user_id, list(versions), list(versions.values()),
     )
+    return [row['id'] for row in rows]
 
 async def update_timezone(telegram_id: int, timezone: str, conn: asyncpg.Connection) -> None:
     await conn.execute(

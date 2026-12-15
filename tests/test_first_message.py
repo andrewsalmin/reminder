@@ -35,7 +35,7 @@ class FirstMessageTest(unittest.IsolatedAsyncioTestCase):
         bot = Bot('123:offline', session=session)
         sequence = 0
 
-        async def send(uid, text):
+        async def send(uid, text, replies=1):
             nonlocal sequence
             sequence += 1
             session.reset_mock()
@@ -48,7 +48,7 @@ class FirstMessageTest(unittest.IsolatedAsyncioTestCase):
                 },
             }, context={'bot': bot})
             await dp.feed_update(bot, update)
-            session.assert_awaited_once()
+            self.assertEqual(session.await_count, replies)
             return session.await_args.args[1]
 
         inputs = ['/start', '/help', '/cancel', '/show_timezone', '/show_all_reminders',
@@ -70,3 +70,15 @@ class FirstMessageTest(unittest.IsolatedAsyncioTestCase):
         await conn.execute("INSERT INTO users(telegram_id, timezone) VALUES (100, 'Europe/Moscow')")
         self.assertIn('Europe/Moscow', (await send(100, '/show_timezone')).text)
         self.assertEqual((await send(100, '/start')).reply_markup, set_timezone_kb)
+
+        await conn.execute("""
+            INSERT INTO reminders(user_id, text, remind_at)
+            SELECT id, 'first', now()+interval '1 day' FROM users WHERE telegram_id=2
+        """)
+        await send(2, '/delete_nearest_reminder', replies=2)
+        await conn.execute("UPDATE reminders SET version=version+1, text='changed'")
+        self.assertIn('Список изменился', (await send(2, commands['delete'])).text)
+        self.assertEqual(await conn.fetchval('SELECT text FROM reminders'), 'changed')
+        await send(2, '/delete_all_reminders', replies=2)
+        await send(2, commands['delete'])
+        self.assertEqual(await conn.fetchval('SELECT count(*) FROM reminders'), 0)

@@ -1,0 +1,130 @@
+import asyncio
+import hmac
+import json
+import os
+import secrets
+import time
+import unittest
+from unittest.mock import AsyncMock
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+import asyncpg
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
+
+from api import main
+from api.auth import verify_launch
+from migrate import migrate
+from sender import send_due_reminders
+from utils.scheduling import resolve_time, suggest
+
+TOKEN = '123:offline'
+
+
+def signed(age=0):
+    fields = {'auth_date': str(int(time.time()) - age), 'user': json.dumps({'id': 321})}
+    key = hmac.digest(b'WebAppData', TOKEN.encode(), 'sha256')
+    content = '\n'.join(f'{k}={v}' for k, v in fields.items())
+    fields['hash'] = hmac.digest(key, content.encode(), 'sha256').hex()
+    return urlencode(fields)
+
+
+class InputTests(unittest.TestCase):
+    def test_auth(self):
+        data = signed()
+        self.assertEqual(verify_launch(data, TOKEN)['id'], 321)
+        for invalid in [data.replace('321', '123'), signed(400), signed(-80), data+'&user=x', '']:
+            with self.assertRaises(HTTPException):
+                verify_launch(invalid, TOKEN)
+
+    def test_input(self):
+        zone = 'Asia/Yekaterinburg'
+        now = datetime(2026, 12, 15, 23, 45, tzinfo=ZoneInfo(zone))
+        for text, day, clock in [
+            ('Завтра в 18:00 купить хлеб', 16, '18:00'),
+            ('В пятницу купить хлеб', 18, None),
+            ('через 30 минут купить хлеб', 16, '00:15'),
+            ('19:00 купить хлеб', 16, '19:00'),
+            ('tomorrow at 09:15 купить хлеб', 16, '09:15')
+        ]:
+            result = suggest(text, zone, now)
+            self.assertEqual((result['date'].day, result['time'], result['text']), (day, clock, 'купить хлеб'))
+        self.assertIsNone(suggest('купить хлеб', zone, now))
+
+    def test_invalid_local_time(self):
+        with self.assertRaisesRegex(ValueError, 'перевода'):
+            resolve_time(datetime(2030, 3, 31, 2, 30), 'Europe/Berlin')
+        with self.assertRaisesRegex(ValueError, 'дважды'):
+            resolve_time(datetime(2030, 10, 27, 2, 30), 'Europe/Berlin')
+
+
+@unittest.skipUnless(os.getenv('TEST_DATABASE_URL'), 'Set TEST_DATABASE_URL')
+class ApiTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        dsn = os.environ['TEST_DATABASE_URL']
+        schema = 'test_' + secrets.token_hex(8)
+        db = await asyncpg.connect(dsn)
+        self.addAsyncCleanup(db.close)
+        await db.execute(f'CREATE SCHEMA {schema}')
+        self.addAsyncCleanup(db.execute, f'DROP SCHEMA {schema} CASCADE')
+        await db.execute(f'SET search_path TO {schema}')
+        await migrate(db)
+        main.app.state.token = TOKEN
+        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=2, server_settings={'search_path': schema})
+        self.addAsyncCleanup(pool.close)
+        main.app.state.pool = pool
+        session = await main.authorize(main.Launch(init_data=signed()))
+        self.user = await main.current_user(HTTPAuthorizationCredentials(scheme='Bearer', credentials=session['token']))
+
+    async def test_create_edit_delete(self):
+        user = self.user
+        other = {'id': user['id'] + 1, 'timezone': 'UTC'}
+        fields = dict(local=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1), timezone='UTC')
+        body = main.Create(**fields, text='test', request_id=uuid4())
+        result = await main.create(body, user)
+        self.assertEqual(await main.create(body, user), result)
+        self.assertEqual(len((await main.reminders(user))['items']), 1)
+        self.assertFalse((await main.reminders(other))['items'])
+        edit = main.Change(**fields, text='changed', version=1)
+        with self.assertRaises(HTTPException):
+            await main.edit(result['id'], edit, other)
+        await main.edit(result['id'], edit, user)
+        with self.assertRaises(HTTPException):
+            await main.edit(result['id'], edit, user)
+        selection = [main.Selection(**result, version=2)]
+        with self.assertRaises(HTTPException):
+            await main.remove(selection, other)
+        self.assertEqual(await main.remove(selection, user), {'deleted': 1})
+
+    async def test_sender_and_stale_selection(self):
+        pool = main.app.state.pool
+        user = self.user
+        fields = dict(local=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1), timezone='UTC')
+        first = await main.create(main.Create(**fields, text='первое', request_id=uuid4()), user)
+        second = await main.create(main.Create(**fields, text='второе', request_id=uuid4()), user)
+        selection = [main.Selection(**row, version=1) for row in (first, second)]
+        await main.edit(first['id'], main.Change(**fields, version=1, text='изменено'), user)
+        with self.assertRaises(HTTPException):
+            await main.remove(selection, user)
+        self.assertEqual(len((await main.reminders(user))['items']), 2)
+        await pool.execute("UPDATE reminders SET remind_at=now() WHERE id=$1", first['id'])
+        bot = AsyncMock()
+        async with pool.acquire() as conn:
+            await send_due_reminders(bot, conn, asyncio.Event())
+        bot.send_message.assert_awaited_once()
+        self.assertEqual(bot.send_message.call_args.kwargs['chat_id'], 321)
+        self.assertIn('изменено', bot.send_message.call_args.kwargs['text'])
+        with self.assertRaises(HTTPException):
+            await main.remove([main.Selection(**first, version=2)], user)
+
+    async def test_preserve_zone_and_expire_session(self):
+        pool = main.app.state.pool
+        await main.timezone('Asia/Yekaterinburg', self.user)
+        session = await main.authorize(main.Launch(init_data=signed(), timezone='Europe/Moscow'))
+        self.assertEqual(session['timezone'], 'Asia/Yekaterinburg')
+        await pool.execute("UPDATE web_sessions SET expires_at=now()")
+        with self.assertRaises(HTTPException):
+            await main.current_user(HTTPAuthorizationCredentials(scheme='Bearer', credentials=session['token']))

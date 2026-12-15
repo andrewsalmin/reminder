@@ -1,0 +1,18 @@
+# Initial HTTP virtual host. Certbot adds HTTPS and the redirect in the installed copy.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name reminder.andrewsalmin.com;
+
+    client_max_body_size 512k;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Cache-Control "no-store" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:18080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}

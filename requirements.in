@@ -4,3 +4,5 @@ dateparser==1.5.1
 python-dotenv==1.2.2
 timezonefinder==6.0.1
 tzdata==2025.3
+fastapi==0.168.1
+uvicorn==0.57.0

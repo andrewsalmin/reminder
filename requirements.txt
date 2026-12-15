@@ -6,6 +6,22 @@
 #
 aiofiles==25.1.0
     # via aiogram
+annotated-doc==0.0.7
+    # via fastapi
+anyio==4.14.2
+    # via fastapi, starlette
+click==8.5.1
+    # via uvicorn
+fastapi==0.168.1
+    # via -r requirements.in
+h11==0.16.0
+    # via uvicorn
+opentelemetry-api==1.46.1
+    # via fastapi
+starlette==1.10.0
+    # via fastapi
+uvicorn==0.57.0
+    # via -r requirements.in
 aiogram==3.25.0
     # via -r requirements.in
 aiohappyeyeballs==2.6.1

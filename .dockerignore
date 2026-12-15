@@ -8,6 +8,12 @@
 !keyboards/
 !middlewares/
 !utils/
+!api/
+!frontend/index.html
+!frontend/package*.json
+!frontend/tsconfig.json
+!frontend/src/
+!frontend/tests/
 **/__pycache__
 **/*.pyc
 **/.env*
