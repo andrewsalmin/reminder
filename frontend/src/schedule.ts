@@ -17,6 +17,12 @@ export function tomorrow(date: string) {
   return new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10)
 }
 
-export function applySuggestion(current: {date: string, time: string}, hint: {date: string, time: string | null}) {
-  return {date: current.date || hint.date, time: current.time || hint.time || ''}
+export function suggestionPreview(today: string, currentTime: string, hint: {date: string, time: string | null}) {
+  const day = hint.date === today ? 'Сегодня' : hint.date === tomorrow(today) ? 'Завтра' :
+    new Date(hint.date + 'T12:00:00Z').toLocaleDateString('ru-RU', {
+      timeZone: 'UTC', day: 'numeric', month: 'long',
+      year: hint.date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'
+    })
+  const time = hint.time ?? currentTime
+  return {date: hint.date, time, label: time ? day + ', ' + time : day}
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bell, CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe, MapPin, Plus, Settings, Trash2 } from 'lucide-react'
 import { api, deviceZone, Item, List, locate, login, Suggestion, tg } from './client'
-import { local, tomorrow, applySuggestion } from './schedule'
+import { local, tomorrow, suggestionPreview } from './schedule'
 import './style.css'
 
 type Page = 'list' | 'edit' | 'settings'
@@ -57,20 +57,20 @@ function Editor({item, zone, run, finish, remove}: {
       await finish()
     })
   }
-  const normalized = text.trim().replace(/\s+/g, ' ')
+  const preview = hint && suggestionPreview(today, time, hint)
   return <form onSubmit={e => { e.preventDefault(); save() }}>
     <textarea autoFocus={!item} aria-label="Текст напоминания" maxLength={4000} value={text}
       onChange={e => {setText(e.target.value); setHint(null)}}
       placeholder="Например, завтра в 18:00 купить продукты"/>
-    {hint && <button type="button" className="hint" onClick={() => {
-      const next = applySuggestion({date, time}, hint)
-      setDate(next.date)
-      setTime(next.time)
+    {hint && preview && <button type="button" className="hint schedule-hint" onClick={() => {
+      setDate(preview.date)
+      setTime(preview.time)
       setText(hint.text)
       setHint(null)
     }}>
-      <strong>{normalized.slice(0, -hint.text.length)}</strong> · {date && (time || !hint.time) ?
-        'Убрать из текста' : 'Заполнить пустые поля'}
+      <Clock3 size={18} aria-hidden="true"/>
+      <strong>{preview.label}</strong>
+      <span>Применить</span>
     </button>}
     <section>
       <label><CalendarDays/>Дата<input type="date" required min={today} value={date} onChange={e => setDate(e.target.value)}/></label>
@@ -126,7 +126,7 @@ function Preferences({zone, run, refresh, writable, grant}: {
         }}>{t}</button>)}</div>
     </section>
     <details><summary>Справка</summary>
-      <p>Введите текст и выберите дату и время. Или начните с «Завтра в 12:30» или «Через 15 минут» и нажмите на подсказку. Выбранные вручную значения сохранятся.</p>
+      <p>Выберите дату и время вручную или начните текст с «Завтра в 12:30» или «Через 15 минут». Нажмите «Применить», чтобы подставить показанные значения и убрать эту фразу из текста. Перед сохранением можно изменить любое поле.</p>
       <p>Нажмите на запись, чтобы перенести или удалить её. Смена часового пояса меняет отображение уже созданных напоминаний.</p>
     </details>
   </>
