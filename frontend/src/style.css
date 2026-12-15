@@ -1,54 +1,191 @@
 * {box-sizing:border-box}
 :root {
-  font: 17px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  --bg:#f1f3f8; --surface:white; --text:#101218; --muted:#656b78;
-  --line:#e4e6ec; --accent:#0669ed; --tint:#e2ecfc;
+  font: 17px/1.32 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  --bg:#f1f2f7; --surface:#fff; --text:#101116; --muted:#565967;
+  --line:#e3e4eb; --arrow:#767987; --accent:#0563e9; --tint:#e5ecfa;
+  --primary:#076afd; --danger:#cf3446; --segment:#e6e8f0;
+  --width:510px;
+  --pad:clamp(16px,4vw,20px);
+  --gap:clamp(12px,3.5vw,18px);
+  --bottom:max(20px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));
+  --row:clamp(60px,15vw,76px);
+  --radius:clamp(16px,4vw,21px);
+  --body:clamp(17px,4.4vw,22px);
+  --note:clamp(15px,3.7vw,18px);
   color:var(--text); background:var(--bg);
+  -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
 }
 .dark {
-  color-scheme:dark; --bg:#15171d; --surface:#252830; --text:#f6f7fd;
-  --muted:#bdc2cf; --line:#393c46; --accent:#73b2ff; --tint:#203551;
+  color-scheme:dark;
+  --bg:#17181e; --surface:#292b33; --text:#f8f9fc; --muted:#c0c2cf;
+  --line:#3b3d46; --arrow:#b4b6c3; --accent:#69abff; --tint:#263954;
+  --segment:#1e2027; --danger:#ff7c86;
 }
 body,fieldset {margin:0; padding:0; border:none; min-width:0}
-main {max-width:600px; margin:auto; padding:24px 16px calc(112px + env(safe-area-inset-bottom))}
-header,button,label,.choices {display:flex; align-items:center; gap:12px}
-header {margin-bottom:24px; justify-content:space-between; gap:6px}
-h1 {margin:0; font-size:clamp(23px,6.7vw,32px); letter-spacing:-.04em; flex:1}
-h2 {margin:25px 4px 10px; color:var(--muted); font-size:17px; font-weight:600}
-h2::first-letter {text-transform:uppercase}
+main {
+  max-width:var(--width); margin:auto;
+  padding:clamp(20px,5.8vw,32px) var(--pad) calc(108px + var(--bottom));
+  font-size:var(--body);
+}
+.page-settings {padding-bottom:var(--bottom)}
+header,button,label,summary,.choices {display:flex; align-items:center; gap:var(--gap)}
+header {margin:0 0 clamp(20px,5vw,28px); gap:4px}
+h1,h2 {margin:0; line-height:1.16}
+h1 {flex:1; font-size:clamp(26px,8.2vw,42px); font-weight:750; letter-spacing:-.045em}
+h2 {margin:clamp(24px,6.6vw,34px) 4px 12px; color:var(--muted); font-size:clamp(18px,4.7vw,23px); font-weight:650; letter-spacing:-.02em}
+h2::first-letter,.schedule span::first-letter {text-transform:uppercase}
 button,input,textarea {font:inherit; color:inherit; border:none; background:none; min-width:0}
 button,summary {cursor:pointer; text-align:left}
 button {padding:10px 4px; min-height:44px; width:100%}
-button:active {opacity:.7}
-header button {width:auto; color:var(--accent)}
-header svg {width:26px; height:26px}
-section,details,textarea {display:block; background:var(--surface); border-radius:17px; margin-bottom:16px; overflow:hidden}
-section button, label, summary {padding:16px; min-height:58px}
-section button + button, label + label {border-top:1px solid var(--line)}
-svg {flex-shrink:0}
-section button svg:last-child:not(:first-child) {margin-left:auto; width:18px; color:var(--muted)}
-span {overflow-wrap:anywhere; white-space:pre-wrap}
-strong,label svg,details button,.hint,.choices {color:var(--accent)}
-strong {font-variant-numeric:tabular-nums}
-small {display:block; color:var(--muted); margin:4px}
-details {margin-top:24px; color:var(--muted)}
-details p,details button {padding:0 16px}
-textarea {width:100%; resize:vertical; min-height:143px; padding:16px; font-size:20px}
-label input {flex:1; text-align:right; color:var(--muted)}
-.hint {display:block; margin-bottom:16px; border-radius:12px; background:var(--tint); padding:12px; font-size:15px}
+button:disabled {cursor:default}
+button:active:not(:disabled),summary:active {opacity:.66}
+:focus-visible,label:focus-within {outline:2px solid var(--accent); outline-offset:-3px}
+svg {flex-shrink:0; width:1.22em; height:1.22em; stroke-width:1.9}
+header svg {width:24px; height:24px; stroke-width:2}
+.page-list header button {transform:translateY(4px)}
+header {
+  display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:0;
+}
+h1 {grid-column:2; text-align:center}
+.page-list h1 {font-size:clamp(23px,calc(14vw - 18px),42px)}
+.subpage h1 {
+  font-size:clamp(25px,7.6vw,38px);
+}
+.page-edit h1 {font-size:clamp(20px,calc(8.7vw - 10px),35px)}
+.page-edit .edit-title {font-size:clamp(20px,calc(7.5vw - 8px),31px); text-wrap:balance}
+header button {
+  width:44px; padding:0; justify-content:center;
+  transform:translateY(2px);
+  margin:0; height:44px; border-radius:50%; background:var(--surface);
+  color:var(--text); box-shadow:0 1px 3px rgb(0 0 0 / 7%);
+}
+.subpage .lucide-chevron-left {
+  width:25px; height:25px; transform:translateX(-1px);
+}
+@media (hover:hover) {
+  header button:hover {background:var(--tint); color:var(--accent)}
+}
+section,details,textarea {
+  display:block; background:var(--surface); border-radius:var(--radius);
+  margin-bottom:var(--pad); overflow:hidden;
+}
+section > button,label,summary {padding:14px var(--pad); min-height:var(--row); position:relative}
+section > button + button::before,label + label::before {
+  content:""; position:absolute; inset:0 var(--pad) auto;
+  height:1px; background:var(--line);
+}
+.lucide-chevron-right {margin-left:auto; width:1em; color:var(--arrow); stroke-width:2.2}
+span {overflow-wrap:anywhere; white-space:pre-wrap; min-width:0}
+.reminders {margin:0; --row:clamp(54px,13.5vw,68px)}
+.reminders button {gap:0; font-weight:500; letter-spacing:-.015em}
+.reminders strong {
+  font-size:1.15em; font-weight:700; letter-spacing:-.025em;
+  font-variant-numeric:tabular-nums; color:var(--accent);
+  padding-right:var(--gap); margin-right:var(--gap);
+  border-right:1px solid var(--line);
+}
+.reminders span {padding-right:8px}
+@supports (text-box:trim-both cap alphabetic) {
+  .reminders strong,.reminders span {
+    text-box:trim-both cap alphabetic;
+    padding-block:calc((1lh - 1cap) / 2);
+  }
+}
+small {display:block; color:var(--muted); font-size:var(--note); margin:3px 0 0; font-weight:400}
+textarea {
+  width:100%; resize:none; height:clamp(126px,35vw,176px); padding:var(--pad);
+  font-size:1.12em; line-height:1.4; caret-color:var(--primary); overflow:auto;
+}
+textarea::placeholder {color:var(--muted); opacity:.8}
+.schedule {margin-bottom:0}
+.schedule label {gap:10px; font-weight:550}
+.schedule label > svg:first-child {color:var(--accent)}
+.schedule span {margin-left:auto; text-align:right; color:var(--muted); font-size:.94em; font-weight:400}
+.schedule .lucide-chevron-right {margin:0}
+.schedule input {position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer}
+.schedule input::-webkit-calendar-picker-indicator {position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; cursor:pointer}
+form > small {margin:0 4px; padding-block:17px}
+form > .choices {margin-top:0}
+.hint {display:block; margin-bottom:var(--pad); border-radius:14px; background:var(--tint); padding:14px; font-size:var(--note); color:var(--accent)}
 .schedule-hint {display:flex; gap:8px; flex-wrap:wrap}
 .schedule-hint span {margin-left:auto; font-weight:600}
-.choices {gap:8px; margin:18px 0}
-.choices button {justify-content:center; font-size:15px; background:var(--tint); border:none; padding:7px 3px; min-height:42px; border-radius:12px; font-weight:600}
-.theme {padding:16px}
-.theme .choices {margin-bottom:0}
-footer {position:fixed; bottom:0; left:50%; width:min(100%,600px); transform:translateX(-50%); background:var(--bg); padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
-.primary,.choices .active {background:#076af3; color:white}
-.primary {justify-content:center; font-size:19px; font-weight:600; border-radius:15px; min-height:56px}
-.primary:disabled {opacity:.5}
-.danger,[role=alert] {color:#dc4249}
+.choices {gap:10px; margin:22px 0; color:var(--accent)}
+.choices button {
+  justify-content:center; font-size:var(--note); background:var(--tint);
+  padding:8px 2px; min-height:44px; border-radius:12px; font-weight:600;
+}
+.preferences {font-weight:600}
+.preferences section > button,.preferences summary {padding-block:18px}
+.preferences small {display:flex; align-items:center; gap:6px; margin-top:5px}
+.success {background:#13b969; color:white; padding:3px; border-radius:50%; stroke-width:3; width:1.12em; height:1.12em}
+.theme {padding:var(--pad)}
+.theme .choices {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+  margin:16px 0 0; background:var(--segment); padding:4px; border-radius:14px; color:var(--text);
+}
+.theme .choices button span {text-box:trim-both cap alphabetic}
+.theme .choices button {
+  display:grid; place-items:center; text-align:center; padding:0; line-height:1;
+  background:transparent; border-radius:11px; font-weight:500; font-size:clamp(14px,3.9vw,19px);
+}
+details summary {list-style:none}
+summary::-webkit-details-marker {display:none}
+details[open] summary .lucide-chevron-right,[aria-expanded=true] .lucide-chevron-right {transform:rotate(90deg)}
+details summary + p {padding-top:6px}
+.help h3 {margin:20px var(--pad) 10px; font-size:1em}
+.help ul {margin:0 var(--pad) 16px; padding-left:1.15em; font-size:var(--note); color:var(--muted); font-weight:400}
+.help li + li {margin-top:8px}
+.help li::marker {color:var(--accent)}
+.help b {color:var(--text); font-weight:600}
+details p {padding:0 var(--pad); margin:0 0 16px; font-weight:400; line-height:1.5; font-size:var(--note); color:var(--muted)}
+details button {font-size:var(--note); padding:12px var(--pad); color:var(--danger); border-top:1px solid var(--line)}
+details button svg {width:calc(1.22 * var(--body))}
+.zone-dialog {
+  width:min(420px,calc(100% - 32px)); max-height:90dvh; border:0; padding:20px 20px 8px;
+  color:var(--text); background:var(--surface); border-radius:var(--radius); font-size:17px;
+  overflow-wrap:anywhere; overscroll-behavior:contain;
+}
+.zone-dialog::backdrop {background:rgb(0 0 0 / 48%)}
+.zone-dialog h2 {margin:0; color:inherit; font-size:22px}
+.zone-dialog p {margin:10px 0 18px; color:var(--muted); font-size:15px; font-weight:400}
+.zone-dialog label {padding:13px 0; min-height:0; gap:12px; cursor:pointer}
+.zone-dialog label + label::before {inset-inline:0}
+.zone-dialog input {accent-color:var(--primary); width:20px; height:20px; margin:0; flex:none}
+.zone-dialog small {font-size:16px; font-variant-numeric:tabular-nums}
+.zone-dialog :checked + span small {color:var(--accent)}
+.zone-dialog .primary {min-height:48px}
+.zone-dialog .cancel {justify-content:center; color:var(--accent); margin-top:4px}
+.zone-dialog [role=alert] {color:var(--danger); background:var(--bg); position:static}
+.picker {max-height:38dvh; overflow:auto; font-size:var(--note); border-bottom:1px solid var(--line)}
+.picker input {position:sticky; top:0; background:var(--segment); padding:14px var(--pad); width:100%}
+.picker button {padding:12px var(--pad); font-weight:400; color:var(--accent); overflow-wrap:anywhere}
+footer {
+  position:fixed; bottom:0; left:50%; width:min(100%,var(--width)); transform:translateX(-50%);
+  background:linear-gradient(transparent,var(--bg) 16px); padding:18px var(--pad) var(--bottom); z-index:2;
+}
+.primary,.theme .choices .active {background:var(--primary); color:white}
+.primary {justify-content:center; font-size:1.08em; font-weight:650; border-radius:calc(var(--radius) - 2px); min-height:clamp(56px,14.6vw,72px); gap:10px}
+.primary:disabled {opacity:.48}
+.danger,[role=alert] {color:var(--danger)}
+.danger {justify-content:center; background:var(--surface); padding:14px; border-radius:var(--radius)}
 [role=alert] {position:sticky; top:0; background:var(--surface); padding:12px; border-radius:12px; z-index:1}
-.picker {max-height:310px; overflow:auto; color:var(--accent)}
-.picker input {position:sticky; top:0; background:var(--bg); padding:14px; width:100%; color:var(--text)}
-.empty {text-align:center; margin:20vh auto 0; color:var(--muted); max-width:270px}
-.empty svg {color:var(--accent)}
+.empty {text-align:center; margin:clamp(32px,calc(40dvh - 166px),290px) auto 0; color:var(--muted); max-width:17em; font-size:var(--note)}
+.empty h2 {margin-top:16px; color:var(--text)}
+.empty svg {color:var(--accent); width:60px; height:60px}
+@media (hover:hover) {
+  .reminders button:hover,.preferences button:not(:disabled,.active):hover,summary:hover {background:var(--tint)}
+  .primary:not(:disabled):hover {filter:brightness(.94)}
+}
+@media (max-height:510px) {
+  main {padding-top:10px}
+  header {margin-bottom:12px}
+  textarea {height:96px}
+  .page-edit footer {position:static; transform:none; padding:8px 0}
+  .page-edit {padding-bottom:var(--bottom)}
+}
+@media (max-width:355px) {
+  :root {--pad:12px; --gap:10px}
+  .schedule label {gap:6px}
+  .schedule span {font-size:15px}
+}

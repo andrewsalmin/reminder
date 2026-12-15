@@ -2,9 +2,9 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
-from zoneinfo import available_timezones
+from zoneinfo import ZoneInfo, available_timezones
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -155,8 +155,36 @@ def locate(body: Coordinates, user: User):
 
 
 @app.put("/api/v1/timezone")
-async def timezone(zone: Zone, user: User):
+async def timezone(zone: Zone, user: User, mode: Literal["instant", "local", "empty"] = "instant",
+                   source: Zone | None = None):
     if zone not in ZONES:
         raise HTTPException(422, "Неизвестный часовой пояс")
-    await app.state.pool.execute("UPDATE users SET timezone=$1 WHERE id=$2", zone, user["id"])
+    async with app.state.pool.acquire() as conn, conn.transaction():
+        old = await conn.fetchval("SELECT timezone FROM users WHERE id=$1 FOR UPDATE", user["id"])
+        if old == zone:
+            return zone
+        if old != (source or user["timezone"]):
+            raise HTTPException(409, "Часовой пояс изменился. Обновите список и повторите выбор")
+        if mode != "instant":
+            rows = await conn.fetch("""
+                SELECT id, remind_at FROM reminders
+                WHERE user_id=$1 AND NOT sent AND failed_at IS NULL AND retry_at IS NULL
+                  AND remind_at > statement_timestamp()
+                ORDER BY remind_at, id FOR UPDATE
+            """, user["id"])
+            if mode == "empty" and rows:
+                raise HTTPException(409, "Появились напоминания. Обновите список и повторите выбор")
+            changes = []
+            for row in rows:
+                wall = row["remind_at"].astimezone(ZoneInfo(old)).replace(tzinfo=None)
+                try:
+                    target = resolve_time(wall, zone)
+                except ValueError as exc:
+                    raise HTTPException(422, f"Не удалось перенести {wall:%d.%m.%Y %H:%M}. {exc}") from exc
+                if target != row["remind_at"]:
+                    changes.append((target, row["id"]))
+            if changes:
+                await conn.executemany(
+                    "UPDATE reminders SET remind_at=$1, version=version+1 WHERE id=$2", changes)
+        await conn.execute("UPDATE users SET timezone=$1 WHERE id=$2", zone, user["id"])
     return zone

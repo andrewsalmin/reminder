@@ -47,6 +47,8 @@ class InputTests(unittest.TestCase):
             ('Завтра в 18:00 купить хлеб', 16, '18:00'),
             ('В пятницу купить хлеб', 18, None),
             ('через 30 минут купить хлеб', 16, '00:15'),
+            ('через час купить хлеб', 16, '00:45'),
+            ('послезавтра в 12:00 купить хлеб', 17, '12:00'),
             ('19:00 купить хлеб', 16, '19:00'),
             ('tomorrow at 09:15 купить хлеб', 16, '09:15')
         ]:
@@ -119,6 +121,33 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('изменено', bot.send_message.call_args.kwargs['text'])
         with self.assertRaises(HTTPException):
             await main.remove([main.Selection(**first, version=2)], user)
+
+    async def test_timezone_modes(self):
+        pool = main.app.state.pool
+        when = datetime.now(UTC) + timedelta(days=2)
+        await main.create(main.Create(local=when.replace(tzinfo=None), timezone='UTC',
+                                      text='test', request_id=uuid4()), self.user)
+        with self.assertRaises(HTTPException):
+            await main.timezone('Europe/Moscow', self.user, 'empty')
+        await main.timezone('Europe/Moscow', self.user, 'local', 'UTC')
+        row = await pool.fetchrow('SELECT remind_at, version FROM reminders')
+        self.assertEqual(row['remind_at'], when - timedelta(hours=3))
+        self.assertEqual(row['version'], 2)
+        with self.assertRaises(HTTPException):
+            await main.timezone('Asia/Yekaterinburg', self.user, 'local', 'UTC')
+        await main.timezone('Asia/Yekaterinburg', self.user, 'instant', 'Europe/Moscow')
+        self.assertEqual(await pool.fetchval('SELECT remind_at FROM reminders'), row['remind_at'])
+
+    async def test_timezone_rejects_past_without_partial_changes(self):
+        pool = main.app.state.pool
+        await pool.execute("""
+            INSERT INTO reminders(user_id, text, remind_at)
+            VALUES ($1, 'soon', now()+interval '1 hour'), ($1, 'later', now()+interval '2 days')
+        """, self.user['id'])
+        with self.assertRaises(HTTPException):
+            await main.timezone('Asia/Yekaterinburg', self.user, 'local')
+        self.assertEqual(await pool.fetchval('SELECT timezone FROM users'), 'UTC')
+        self.assertEqual(await pool.fetchval('SELECT max(version) FROM reminders'), 1)
 
     async def test_preserve_zone_and_expire_session(self):
         pool = main.app.state.pool

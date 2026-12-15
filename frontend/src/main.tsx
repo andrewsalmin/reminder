@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, Clock3, Globe, MapPin, Plus, Settings, Trash2 } from 'lucide-react'
+import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Globe, ListChecks, MapPin, Plus, Settings, Trash2 } from 'lucide-react'
 import { api, deviceZone, Item, List, locate, login, Suggestion, tg } from './client'
 import { local, tomorrow, suggestionPreview } from './schedule'
 import './style.css'
+import { randomPlaceholder } from './examples'
 
 type Page = 'list' | 'edit' | 'settings'
 type Run = (work: () => Promise<void>) => void
@@ -11,12 +12,18 @@ const names: Record<string, string> = {
   'Europe/Moscow': 'Москва', 'Asia/Yekaterinburg': 'Екатеринбург', 'Europe/Minsk': 'Минск',
   'Asia/Yerevan': 'Ереван', 'Asia/Tbilisi': 'Тбилиси', UTC: 'UTC'
 }
-const zoneLabel = (z: string) => names[z] || z
+const zoneLabel = (z: string) => names[z] || z.replaceAll('_', ' ')
+function zoneInfo(zone: string, day?: string) {
+  const offset = new Intl.DateTimeFormat('en', {timeZone: zone, timeZoneName: 'shortOffset'})
+    .formatToParts(day ? new Date(day + 'T12:00:00Z') : new Date())
+    .find(p => p.type === 'timeZoneName')?.value.replace('GMT', 'UTC')
+  return zone === 'UTC' || !offset ? zoneLabel(zone) : zoneLabel(zone) + ' · ' + offset
+}
 function heading(day: string, today: string) {
   const date = new Date(day + 'T12:00:00')
   const label = day === today ? 'Сегодня' : day === tomorrow(today) ? 'Завтра' :
     date.toLocaleDateString('ru', {weekday: 'long'})
-  return label + ' · ' + date.toLocaleDateString('ru', {day: 'numeric', month: 'long',
+  return label + ', ' + date.toLocaleDateString('ru', {day: 'numeric', month: 'long',
     year: day.slice(0,4) === today.slice(0,4) ? undefined : 'numeric'})
 }
 
@@ -25,6 +32,7 @@ function Editor({item, zone, run, finish, remove}: {
 }) {
   const initial = item ? local(zone, new Date(item.remind_at)) : {date:'', time:''}
   const [text, setText] = useState(item?.text ?? '')
+  const [placeholder] = useState(() => item ? 'Текст напоминания' : randomPlaceholder())
   const [date, setDate] = useState(initial.date)
   const [time, setTime] = useState(initial.time)
   const [hint, setHint] = useState<Suggestion | null>(null)
@@ -61,7 +69,7 @@ function Editor({item, zone, run, finish, remove}: {
   return <form onSubmit={e => { e.preventDefault(); save() }}>
     <textarea autoFocus={!item} aria-label="Текст напоминания" maxLength={4000} value={text}
       onChange={e => {setText(e.target.value); setHint(null)}}
-      placeholder="Например, завтра в 18:00 купить продукты"/>
+      placeholder={placeholder}/>
     {hint && preview && <button type="button" className="hint schedule-hint" onClick={() => {
       setDate(preview.date)
       setTime(preview.time)
@@ -72,11 +80,17 @@ function Editor({item, zone, run, finish, remove}: {
       <strong>{preview.label}</strong>
       <span>Применить</span>
     </button>}
-    <section>
-      <label><CalendarDays/>Дата<input type="date" required min={today} value={date} onChange={e => setDate(e.target.value)}/></label>
-      <label><Clock3/>Время<input type="time" required value={time} onChange={e => setTime(e.target.value)}/></label>
+    <section className="schedule">
+      <label><CalendarDays/>Дата
+        <span>{date ? heading(date, today) : 'Выбрать'}</span><ChevronRight/>
+        <input type="date" aria-label="Дата" required min={today} value={date} onChange={e => setDate(e.target.value)}/>
+      </label>
+      <label><Clock3/>Время
+        <span>{time || 'Выбрать'}</span><ChevronRight/>
+        <input type="time" aria-label="Время" required value={time} onChange={e => setTime(e.target.value)}/>
+      </label>
     </section>
-    <small>{zoneLabel(zone)}</small>
+    <small>{zoneInfo(zone, date)}</small>
     <div className="choices">
       <button type="button" onClick={() => delay(15)}>+15 мин</button>
       <button type="button" onClick={() => delay(60)}>+1 час</button>
@@ -89,22 +103,89 @@ function Editor({item, zone, run, finish, remove}: {
   </form>
 }
 
-function Preferences({zone, run, refresh, writable, grant}: {
+type ZoneMode = 'local' | 'instant'
+
+function ZoneDialog({zone, target, example, cancel, apply}: {
+  zone: string, target: string, example: string, cancel: () => void, apply: (mode: ZoneMode) => Promise<void>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [mode, select] = useState<ZoneMode>('local')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const stamp = new Date(example)
+  const before = local(zone, stamp)
+  const after = local(target, stamp)
+  const show = (value: typeof before) => before.date === after.date ? value.time :
+    value.date.split('-').reverse().join('.') + ' ' + value.time
+  useEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  async function confirmChange() {
+    setSaving(true)
+    try { await apply(mode) }
+    catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось изменить часовой пояс')
+      setSaving(false)
+    }
+  }
+  return <dialog className="zone-dialog" ref={dialog} aria-labelledby="zone-title"
+    onCancel={e => {e.preventDefault(); if (!saving) cancel()}}>
+    <h2 id="zone-title">Как перенести напоминания?</h2>
+    <p>{zoneLabel(zone)} → {zoneLabel(target)}</p>
+    <fieldset disabled={saving}>
+      {(['local', 'instant'] as const).map(value => <label key={value}>
+        <input type="radio" name="zone-mode" checked={mode === value}
+          onChange={() => {select(value); setError('')}}/>
+        <span>{value === 'local' ? 'Сохранить местное время' : 'Сохранить момент отправки'}
+          <small>{show(before)} → {show(value === 'local' ? before : after)}</small>
+        </span>
+      </label>)}
+      <p>Пример для ближайшего напоминания. Выбор действует на все будущие напоминания.</p>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" onClick={confirmChange}>{saving ? 'Сохраняем…' : 'Применить'}</button>
+      <button className="cancel" onClick={cancel}>Отмена</button>
+    </fieldset>
+  </dialog>
+}
+
+function Preferences({zone, run, refresh, writable, grant, items, remove}: {
   zone: string, run: Run, refresh: () => Promise<void>, writable: boolean, grant: () => void
+  items: Item[], remove: (items: Item[]) => void
 }) {
   const [zones, setZones] = useState<string[]>([])
   const [query, search] = useState('')
+  const [pending, setPending] = useState<{target:string, example:string} | null>(null)
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'Авто')
-  async function choose(z: string | null) {
-    if (!z) throw new Error('Выберите часовой пояс вручную')
-    await api('timezone?zone=' + encodeURIComponent(z), undefined, 'PUT')
+  async function changeZone(target: string, mode: ZoneMode | 'empty') {
+    const params = new URLSearchParams({zone:target, source:zone, mode})
+    await api('timezone?' + params, undefined, 'PUT')
+    setPending(null)
     setZones([])
-    await refresh()
+    search('')
   }
-  return <>
+  async function choose(target: string | null) {
+    if (!target) throw new Error('Выберите часовой пояс вручную')
+    if (target === zone) {setZones([]); search(''); return}
+    const latest = await api<List>('reminders')
+    if (latest.timezone !== zone) {
+      await refresh()
+      throw new Error('Часовой пояс изменился. Повторите выбор')
+    }
+    const next = latest.items.find(i => !i.retry_at && Date.parse(i.remind_at) > Date.now())
+    if (next) setPending({target, example:next.remind_at})
+    else {
+      await changeZone(target, 'empty')
+      await refresh()
+    }
+  }
+  return <div className="preferences">
+    {pending && <ZoneDialog zone={zone} {...pending} cancel={() => setPending(null)}
+      apply={async mode => {await changeZone(pending.target, mode); run(refresh)}}/>}
     <section>
-      <button onClick={() => run(async () => setZones(zones.length ? [] : await api<string[]>('zones')))}>
-        <Globe/><span>Часовой пояс<small>{zoneLabel(zone)}</small></span><ChevronRight/>
+      <button aria-expanded={zones.length > 0} onClick={() => run(async () => setZones(zones.length ? [] : await api<string[]>('zones')))}>
+        <Globe/><span>Часовой пояс<small>{zoneInfo(zone)}</small></span><ChevronRight/>
       </button>
       {zones.length > 0 && <div className="picker">
         <input type="search" placeholder="Город или часовой пояс" value={query} onChange={e => search(e.target.value)}/>
@@ -118,18 +199,49 @@ function Preferences({zone, run, refresh, writable, grant}: {
     <section><button disabled={writable} onClick={() => {
       if (tg?.isVersionAtLeast('6.9')) tg.requestWriteAccess(ok => {if (ok) grant()})
       else alert('Отправьте боту /start и откройте приложение снова')
-    }}><Bell/><span>Уведомления<small>{writable ? 'Telegram подключён' : 'Разрешить сообщения'}</small></span></button></section>
+    }}><Bell/><span>Уведомления<small>{writable && <Check className="success"/>}{writable ? 'Telegram подключён' : 'Разрешить сообщения'}</small></span>{!writable && <ChevronRight/>}</button></section>
     <section className="theme">Оформление
       <div className="choices">{['Авто','Светлое','Тёмное'].map(t =>
-        <button key={t} className={theme === t ? 'active' : ''} onClick={() => {
+        <button key={t} aria-pressed={theme === t} className={theme === t ? 'active' : ''} onClick={() => {
           setTheme(t); localStorage.setItem('theme', t); applyTheme()
-        }}>{t}</button>)}</div>
+        }}><span>{t}</span></button>)}</div>
     </section>
-    <details><summary>Справка</summary>
-      <p>Выберите дату и время вручную или начните текст с «Завтра в 12:30» или «Через 15 минут». Нажмите «Применить», чтобы подставить показанные значения и убрать эту фразу из текста. Перед сохранением можно изменить любое поле.</p>
-      <p>Нажмите на запись, чтобы перенести или удалить её. Смена часового пояса меняет отображение уже созданных напоминаний.</p>
-    </details>
-  </>
+    <Help year={Number(local(zone).date.slice(0, 4)) + 1}/>
+    {items.length > 0 && <details><summary><ListChecks/>Управление списком<ChevronRight/></summary>
+      <button onClick={() => remove([items[0]])}><Clock3 aria-hidden="true"/>Удалить ближайшее</button>
+      <button onClick={() => remove(items)}><Trash2 aria-hidden="true"/>Удалить все</button>
+    </details>}
+  </div>
+}
+
+function Help({year}: {year: number}) {
+  return <details className="help">
+    <summary><CircleHelp/>Справка<ChevronRight/></summary>
+    <p>Выберите дату и время вручную, используйте кнопки «+15 мин», «+1 час», «Завтра» или укажите время в начале текста. Например, «Через 15 минут проверить почту».</p>
+    <p>Проверьте подсказку и нажмите «Применить». Дата и время появятся в форме, а в тексте останется «проверить почту». Чтобы сохранить запись, нажмите «Создать напоминание».</p>
+    <h3>Примеры ввода</h3>
+    <ul>
+      <li><b>Через 2 часа</b> выключить духовку</li>
+      <li><b>18:30</b> купить хлеб</li>
+      <li><b>Сегодня в 20:00</b> полить цветы</li>
+      <li><b>Завтра в 12:30</b> забрать заказ</li>
+      <li><b>Послезавтра</b> позвонить маме</li>
+      <li><b>В пятницу в 9:00</b> отправить отчёт</li>
+      <li><b>25.12.{year} 10:00</b> купить подарки</li>
+      <li><b>Tomorrow at 9:00</b> call Alex</li>
+    </ul>
+    <p>Дату также можно написать через косую черту или словами, например «25/12/{year} 10:00» или «25 декабря {year} 10:00».</p>
+    <p>Без даты напоминание назначается на сегодня. Если указанное время уже прошло, приложение предложит завтра. Если указать только день, время нужно выбрать вручную.</p>
+    <h3>Как изменить напоминание</h3>
+    <p>Нажмите на запись в списке, чтобы изменить текст, перенести или удалить напоминание.</p>
+    <h3>Смена часового пояса</h3>
+    <p>При смене часового пояса вы решаете, когда получать уже запланированные напоминания. Например, вы поставили напоминание на 09:00 в Екатеринбурге, а затем сменили часовой пояс на московский.</p>
+    <ul>
+      <li><b>Сохранить местное время</b> — уведомление придёт в 09:00 по Москве.</li>
+      <li><b>Сохранить момент отправки</b> — уведомление придёт в 07:00 по Москве, когда в Екатеринбурге будет 09:00.</li>
+    </ul>
+    <p>Выбранный вариант применяется ко всем будущим напоминаниям.</p>
+  </details>
 }
 
 function App() {
@@ -153,6 +265,8 @@ function App() {
   useEffect(() => {run(async () => {setWritable(await login()); await refresh()})}, [])
   function back() {
     if (lock.current) return
+    const dialog = document.querySelector('dialog[open]')
+    if (dialog) {dialog.dispatchEvent(new Event('cancel', {cancelable:true})); return}
     setPage('list')
     run(refresh)
   }
@@ -189,11 +303,14 @@ function App() {
     if (!groups.has(day)) groups.set(day, [])
     groups.get(day)!.push(i)
   }
-  return <main>
+  useEffect(() => {window.scrollTo(0, 0)}, [page])
+  return <main className={'page-' + page}>
     <fieldset disabled={busy}>
-      <header>
-        {page !== 'list' && <button aria-label="Назад" onClick={back}><ChevronLeft/></button>}
-        <h1>{page === 'list' ? 'Напоминания' : page === 'settings' ? 'Настройки' : item ? 'Изменить' : 'Новое напоминание'}</h1>
+      <header className={page !== 'list' ? 'subpage' : undefined}>
+        {page !== 'list' && !tg?.isVersionAtLeast('6.1') && <button aria-label="Назад" onClick={back}><ChevronLeft/></button>}
+        <h1 className={page === 'edit' && item ? 'edit-title' : undefined}>
+          {page === 'list' ? 'Напоминания' : page === 'settings' ? 'Настройки' : item ? 'Изменить напоминание' : 'Новое напоминание'}
+        </h1>
         {page === 'list' && list && <button aria-label="Настройки" onClick={() => setPage('settings')}><Settings/></button>}
       </header>
       {error && <p role="alert">{error}
@@ -201,21 +318,17 @@ function App() {
       </p>}
       {!list ? !error && <p>Загружаем…</p> : page === 'edit' ?
         <Editor item={item} zone={zone} run={run} finish={finish} remove={remove}/> :
-        page === 'settings' ? <Preferences zone={zone} run={run} refresh={refresh} writable={writable} grant={() => setWritable(true)}/> :
+        page === 'settings' ? <Preferences zone={zone} run={run} refresh={refresh} writable={writable} grant={() => setWritable(true)} items={list.items} remove={remove}/> :
         <>
           {!writable && <button className="hint" onClick={() => setPage('settings')}>Проверить разрешение на уведомления ›</button>}
-          {!groups.size && <div className="empty"><Bell size={44}/><h2>Пока нет напоминаний</h2>Нажмите «Создать», чтобы добавить первое.</div>}
+          {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Пока нет напоминаний</h2>Нажмите «Создать», чтобы добавить первое.</div>}
           {[...groups].map(([day, items]) => <div key={day}>
-            <h2>{heading(day, local(zone).date)}</h2>
-            <section>{items.map(i => <button key={i.id} onClick={() => edit(i)}>
+            <h2>{heading(day, local(zone).date).replace(', ', ' · ')}</h2>
+            <section className="reminders">{items.map(i => <button key={i.id} onClick={() => edit(i)}>
               <strong>{local(zone, new Date(i.remind_at)).time}</strong>
               <span>{i.text}{i.retry_at && <small>Повторная отправка</small>}</span><ChevronRight/>
             </button>)}</section>
           </div>)}
-          {list.items.length > 0 && <details><summary>Управление списком</summary>
-            <button onClick={() => remove([list.items[0]])}>Удалить ближайшее</button>
-            <button className="danger" onClick={() => remove(list.items)}>Удалить все</button>
-          </details>}
           <footer><button className="primary" onClick={() => edit()}><Plus/>Создать</button></footer>
         </>}
     </fieldset>

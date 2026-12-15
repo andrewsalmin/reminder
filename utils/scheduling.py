@@ -32,6 +32,7 @@ _DELAY = re.compile(r"^(?:через|in) (\d{1,5}) (минут[уы]?|мин|ч�
 def suggest(text: str, zone: str, now=None):
     tz = ZoneInfo(zone)
     now = now or datetime.now(tz)
+    text = re.sub(r'^через\s+час\s+', 'через 1 час ', text, flags=re.I)
     relative = _DELAY.match(text)
     day = _DAY.match(text)
     offset = day.end() if day else 0
