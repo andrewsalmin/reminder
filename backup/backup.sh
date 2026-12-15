@@ -11,6 +11,7 @@ forget_expired() {
 maintain_repository() {
   # Forget every hour, but avoid repacking the repository after each backup.
   forget_expired || return 1
+  if (( stopping )); then return 0; fi
   local today
   today=$(date -u +%F) || return 1
   if [[ ! -f /tmp/last_prune || $(< /tmp/last_prune) != "$today" ]]; then
@@ -50,15 +51,30 @@ case "${1:-}" in
     touch /tmp/last_success
     ;;
   loop)
-    while true; do
+    # Finish foreground work before stopping. Only the idle timer is interruptible.
+    stopping=0
+    trap 'stopping=1' TERM INT
+    while (( ! stopping )); do
       if bash "$0" once; then
+        if (( stopping )); then break; fi
         if ! maintain_repository; then
           echo "Retention failed, retry after the next successful backup" >&2
         fi
-        sleep 3600
+        delay=3600
       else
         echo "Backup failed, retry in 5 minutes" >&2
-        sleep 300
+        delay=300
+      fi
+
+      if (( stopping )); then break; fi
+      sleep "$delay" &
+      timer=$!
+      if (( ! stopping )); then
+        wait "$timer" || { (( stopping )) || exit 1; }
+      fi
+      if (( stopping )); then
+        kill "$timer" 2>/dev/null || true
+        wait "$timer" 2>/dev/null || true
       fi
     done
     ;;

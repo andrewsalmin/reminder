@@ -68,6 +68,7 @@ services:
     build: ./backup
     restart: unless-stopped
     init: true
+    stop_grace_period: 2m
     logging: *logs
     depends_on:
       db:
