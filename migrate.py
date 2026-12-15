@@ -1,4 +1,4 @@
-"""Apply ordered SQL migrations atomically before the bot starts."""
+"""Apply ordered SQL migrations atomically before the application starts."""
 import asyncio
 from hashlib import sha256
 import os

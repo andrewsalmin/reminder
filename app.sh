@@ -8,12 +8,12 @@ case "${1:-}" in
   configure)
     set -C
     if [[ -e .env ]]; then echo ".env already exists" >&2; exit 1; fi
-    read -rsp 'BOT_TOKEN: ' token
+    read -rsp 'TELEGRAM_BOT_TOKEN: ' token
     echo
     [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || { echo "Invalid token format" >&2; exit 1; }
     admin=$(openssl rand -hex 32)
     password=$(openssl rand -hex 32)
-    printf 'BOT_TOKEN=%s\nPOSTGRES_PASSWORD=%s\nREMINDER_APP_PASSWORD=%s\n' "$token" "$admin" "$password" > .env
+    printf 'TELEGRAM_BOT_TOKEN=%s\nPOSTGRES_PASSWORD=%s\nREMINDER_APP_PASSWORD=%s\n' "$token" "$admin" "$password" > .env
     ;;
   start) docker compose up -d --build ;;
   backup)
@@ -37,5 +37,5 @@ case "${1:-}" in
     docker compose run --rm --no-deps --build migrate
     sql -c 'SELECT count(*) AS overdue FROM reminders WHERE NOT sent AND failed_at IS NULL AND remind_at <= now()'
     ;;
-  *) echo "Usage: bash bot.sh configure | start | backup file.dump | restore file.dump" >&2; exit 2 ;;
+  *) echo "Usage: bash app.sh configure | start | backup file.dump | restore file.dump" >&2; exit 2 ;;
 esac

@@ -1,4 +1,4 @@
-name: reminder-bot
+name: reminder
 
 x-logs: &logs
   driver: json-file
@@ -19,7 +19,7 @@ x-python: &python
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
-x-bot: &bot
+x-app: &app
   <<: *python
   restart: unless-stopped
   stop_grace_period: 45s
@@ -30,7 +30,7 @@ x-bot: &bot
       condition: service_completed_successfully
   environment:
     <<: *connection
-    BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN}
 
 services:
   db:
@@ -58,10 +58,10 @@ services:
       db:
         condition: service_healthy
   receiver:
-    <<: *bot
+    <<: *app
     command: ["python", "receiver.py"]
   sender:
-    <<: *bot
+    <<: *app
     command: ["python", "sender.py"]
   backup:
     profiles: ["backup"]

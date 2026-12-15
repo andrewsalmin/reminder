@@ -81,7 +81,7 @@ async def main() -> None:
     if os.name == 'posix':
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop.set)
-    async with Bot(token=os.environ['BOT_TOKEN']) as bot:
+    async with Bot(token=os.environ['TELEGRAM_BOT_TOKEN']) as bot:
         async with create_db_pool(os.environ['DATABASE_URL']) as pool:
             logger.info("Sender ready")
             while not stop.is_set():

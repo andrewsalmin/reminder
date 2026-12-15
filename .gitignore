@@ -13,3 +13,6 @@ backup.env
 *.dump.*
 .env.*
 !.env.example
+
+# Local volume bindings for existing installations
+/compose.override.yaml

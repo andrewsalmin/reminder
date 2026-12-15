@@ -25,7 +25,7 @@ def build_dispatcher(pool) -> Dispatcher:
 
 async def main() -> None:
     load_dotenv()
-    token = getenv('BOT_TOKEN')
+    token = getenv('TELEGRAM_BOT_TOKEN')
     db_dsn = getenv('DATABASE_URL')
 
     if not all([token, db_dsn]):

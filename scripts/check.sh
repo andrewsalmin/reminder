@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 REMINDER_APP_PASSWORD=$(openssl rand -hex 32)
 export POSTGRES_PASSWORD REMINDER_APP_PASSWORD
-export BOT_TOKEN=123:offline
+export TELEGRAM_BOT_TOKEN=123:offline
 export COMPOSE_PROFILES=""
 project="reminder-check-$(openssl rand -hex 8)"
 dc() { docker compose --env-file .env.example -f compose.yaml -p "$project" "$@"; }

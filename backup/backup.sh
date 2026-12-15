@@ -4,7 +4,7 @@ umask 077
 export TZ=UTC
 
 forget_expired() {
-  restic forget --host reminder-bot --tag database --path /bot.dump \
+  restic forget --host reminder --tag database --path /database.dump \
     --keep-hourly 24 --keep-daily 7 --keep-weekly 4 --keep-monthly 12 "$@"
 }
 
@@ -46,7 +46,7 @@ case "${1:-}" in
     trap 'rm -f "$file"' EXIT
     pg_dump -Fc -f "$file"
     pg_restore --list "$file" >/dev/null
-    restic backup --host reminder-bot --tag database --stdin --stdin-filename bot.dump < "$file"
+    restic backup --host reminder --tag database --stdin --stdin-filename database.dump < "$file"
     touch /tmp/last_success
     ;;
   loop)
