@@ -3,6 +3,21 @@ import assert from 'node:assert/strict'
 import {createDemo} from './store.mjs'
 import {examples} from '../src/examples.ts'
 
+test('clearing the visible history preserves new deliveries and upcoming reminders', async () => {
+  const storage = new Map()
+  let now = Date.parse('2026-12-15T10:00:00Z')
+  const {request} = createDemo({getItem:k => storage.get(k), setItem:(k,v) => storage.set(k,v)}, 'UTC', () => now)
+  const visible = await request('history')
+  assert.ok(visible.some(i => i.failed_at))
+  const [first] = (await request('reminders')).items
+  now += 31 * 60000
+  await request('history/delete', visible.map(i => i.id))
+  assert.deepEqual((await request('history')).map(i => i.id), [first.id])
+  assert.equal((await request('reminders')).items.length, 4)
+  await request('history/delete', [first.id])
+  assert.deepEqual(await request('history'), [])
+})
+
 test('each placeholder yields a time and a reminder body', async () => {
   const {request} = preview()()
   const times = ['00:14', '00:59', '20:00', '09:00', '18:30', '00:29', '12:00', '08:00']

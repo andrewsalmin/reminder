@@ -89,6 +89,26 @@ async def reminders(user: User):
     return {"timezone": user["timezone"], "items": [dict(row) for row in rows]}
 
 
+@app.get("/api/v1/history")
+async def history(user: User):
+    rows = await app.state.pool.fetch("""
+        SELECT id, text, remind_at, sent_at, failed_at FROM reminders
+        WHERE user_id=$1 AND (sent OR failed_at IS NOT NULL)
+        ORDER BY COALESCE(sent_at, failed_at, remind_at) DESC, id DESC
+    """, user["id"])
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/v1/history/delete")
+async def delete_history(ids: Annotated[list[PositiveInt], Field(min_length=1)], user: User):
+    # Delete only the entries shown when the user confirmed, even during delivery.
+    rows = await app.state.pool.fetch("""
+        DELETE FROM reminders WHERE user_id=$1 AND id=ANY($2::int[])
+        AND (sent OR failed_at IS NOT NULL) RETURNING id
+    """, user["id"], ids)
+    return {"deleted": len(rows)}
+
+
 def scheduled(body, user):
     if body.timezone != user["timezone"]:
         raise HTTPException(409, "Часовой пояс изменился. Откройте форму заново")

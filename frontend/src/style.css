@@ -8,7 +8,7 @@
   --pad:clamp(16px,4vw,20px);
   --gap:clamp(12px,3.5vw,18px);
   --bottom:max(20px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));
-  --row:clamp(60px,15vw,76px);
+  --row:clamp(54px,13.5vw,68px);
   --radius:clamp(16px,4vw,21px);
   --body:clamp(17px,4.4vw,22px);
   --note:clamp(15px,3.7vw,18px);
@@ -39,22 +39,31 @@ button,input,textarea {font:inherit; color:inherit; border:none; background:none
 button,summary {cursor:pointer; text-align:left}
 button {padding:10px 4px; min-height:44px; width:100%}
 button:disabled {cursor:default}
-button:active:not(:disabled),summary:active {opacity:.66}
+:where(.mouse) :is(button:enabled,summary):active,.touch-pressed {opacity:.66}
 :focus-visible,label:focus-within {outline:2px solid var(--accent); outline-offset:-3px}
 svg {flex-shrink:0; width:1.22em; height:1.22em; stroke-width:1.9}
 header svg {width:24px; height:24px; stroke-width:2}
-.page-list header button {transform:translateY(4px)}
+.page-list header {grid-template-columns:1fr 44px; gap:12px}
+.page-list header > button {transform:none}
+nav {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:4px;
+  border-radius:17px; background:var(--segment);
+}
+nav button {
+  justify-content:center; text-align:center; font-size:clamp(14px,3.9vw,19px);
+  font-weight:600; border-radius:13px; padding:8px 3px; color:var(--muted);
+}
+nav button[aria-pressed=true] {background:var(--primary); color:white}
 header {
   display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:0;
 }
 h1 {grid-column:2; text-align:center}
-.page-list h1 {font-size:clamp(23px,calc(14vw - 18px),42px)}
 .subpage h1 {
   font-size:clamp(25px,7.6vw,38px);
 }
 .page-edit h1 {font-size:clamp(20px,calc(8.7vw - 10px),35px)}
 .page-edit .edit-title {font-size:clamp(20px,calc(7.5vw - 8px),31px); text-wrap:balance}
-header button {
+header > button {
   width:44px; padding:0; justify-content:center;
   transform:translateY(2px);
   margin:0; height:44px; border-radius:50%; background:var(--surface);
@@ -64,7 +73,7 @@ header button {
   width:25px; height:25px; transform:translateX(-1px);
 }
 @media (hover:hover) {
-  header button:hover {background:var(--tint); color:var(--accent)}
+  :where(.mouse) :is(header > button,nav button[aria-pressed=false]):hover {background:var(--tint); color:var(--accent)}
 }
 section,details,textarea {
   display:block; background:var(--surface); border-radius:var(--radius);
@@ -77,7 +86,7 @@ section > button + button::before,label + label::before {
 }
 .lucide-chevron-right {margin-left:auto; width:1em; color:var(--arrow); stroke-width:2.2}
 span {overflow-wrap:anywhere; white-space:pre-wrap; min-width:0}
-.reminders {margin:0; --row:clamp(54px,13.5vw,68px)}
+.reminders {margin:0}
 .reminders button {gap:0; font-weight:500; letter-spacing:-.015em}
 .reminders strong {
   font-size:1.15em; font-weight:700; letter-spacing:-.025em;
@@ -99,7 +108,7 @@ textarea {
 }
 textarea::placeholder {color:var(--muted); opacity:.8}
 .schedule {margin-bottom:0}
-.schedule label {gap:10px; font-weight:550}
+.schedule label {gap:10px; font-weight:550; padding-block:10px}
 .schedule label > svg:first-child {color:var(--accent)}
 .schedule span {margin-left:auto; text-align:right; color:var(--muted); font-size:.94em; font-weight:400}
 .schedule .lucide-chevron-right {margin:0}
@@ -116,7 +125,8 @@ form > .choices {margin-top:0}
   padding:8px 2px; min-height:44px; border-radius:12px; font-weight:600;
 }
 .preferences {font-weight:600}
-.preferences section > button,.preferences summary {padding-block:18px}
+.preferences section > button,.preferences summary {padding-block:10px}
+.preferences section > button:has(small) {min-height:72px}
 .preferences small {display:flex; align-items:center; gap:6px; margin-top:5px}
 .success {background:#13b969; color:white; padding:3px; border-radius:50%; stroke-width:3; width:1.12em; height:1.12em}
 .theme {padding:var(--pad)}
@@ -124,7 +134,7 @@ form > .choices {margin-top:0}
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
   margin:16px 0 0; background:var(--segment); padding:4px; border-radius:14px; color:var(--text);
 }
-.theme .choices button span {text-box:trim-both cap alphabetic}
+button > span:not(:has(small)),.schedule-hint strong {text-box:trim-both cap alphabetic}
 .theme .choices button {
   display:grid; place-items:center; text-align:center; padding:0; line-height:1;
   background:transparent; border-radius:11px; font-weight:500; font-size:clamp(14px,3.9vw,19px);
@@ -165,7 +175,18 @@ footer {
   background:linear-gradient(transparent,var(--bg) 16px); padding:18px var(--pad) var(--bottom); z-index:2;
 }
 .primary,.theme .choices .active {background:var(--primary); color:white}
-.primary {justify-content:center; font-size:1.08em; font-weight:650; border-radius:calc(var(--radius) - 2px); min-height:clamp(56px,14.6vw,72px); gap:10px}
+.primary {justify-content:center; text-align:center; font-size:1.08em; font-weight:650; border-radius:calc(var(--radius) - 2px); min-height:clamp(56px,14.6vw,72px); gap:8px}
+.primary svg {width:1.1em; height:1.1em; stroke-width:2.2}
+.history > div + div {border-top:1px solid var(--line)}
+.history > div > button {padding:14px var(--pad); min-height:72px}
+.history small {margin-top:5px; font-size:.8em}
+.history-actions {display:flex; padding:0 8px 8px; gap:6px}
+.history-actions button {justify-content:center; gap:5px; color:var(--accent); font-size:var(--note); border-radius:12px}
+.history-actions button:first-child {flex:1.55}
+.history-actions button:last-child {flex:1; color:var(--danger)}
+.history-actions span {padding:0}
+.history .failed {color:var(--danger)}
+.clear {margin-top:24px; font-size:var(--note)}
 .primary:disabled {opacity:.48}
 .danger,[role=alert] {color:var(--danger)}
 .danger {justify-content:center; background:var(--surface); padding:14px; border-radius:var(--radius)}
@@ -174,8 +195,8 @@ footer {
 .empty h2 {margin-top:16px; color:var(--text)}
 .empty svg {color:var(--accent); width:60px; height:60px}
 @media (hover:hover) {
-  .reminders button:hover,.preferences button:not(:disabled,.active):hover,summary:hover {background:var(--tint)}
-  .primary:not(:disabled):hover {filter:brightness(.94)}
+  :where(.mouse) :is(.reminders button,.preferences button:not(:disabled,.active),summary):hover {background:var(--tint)}
+  :where(.mouse) .primary:not(:disabled):hover {filter:brightness(.94)}
 }
 @media (max-height:510px) {
   main {padding-top:10px}

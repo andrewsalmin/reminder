@@ -122,6 +122,31 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):
             await main.remove([main.Selection(**first, version=2)], user)
 
+    async def test_history(self):
+        pool = main.app.state.pool
+        await pool.execute("""
+            INSERT INTO reminders(user_id,text,remind_at,sent,failed_at)
+            VALUES ($1,'legacy',now()-interval '2 days',true,NULL),
+                   ($1,'failed',now()-interval '1 day',false,now()-interval '1 hour'),
+                   ($1,'pending',now()+interval '2 days',false,NULL),
+                   ($1,'due',now(),false,NULL)
+        """, self.user['id'])
+        old = await main.history(self.user)
+        self.assertEqual([r['text'] for r in old], ['failed','legacy'])
+        self.assertIsNone(old[1]['sent_at'])
+        async with pool.acquire() as db:
+            await send_due_reminders(AsyncMock(), db, asyncio.Event())
+        ids = [r['id'] for r in old]
+        other = {'id':self.user['id']+1}
+        self.assertEqual(await main.history(other), [])
+        self.assertEqual(await main.delete_history(ids, other), {'deleted':0})
+        pending = (await main.reminders(self.user))['items'][0]
+        self.assertEqual(await main.delete_history(ids+[pending['id']], self.user), {'deleted':2})
+        remaining = await main.history(self.user)
+        self.assertEqual(len(remaining), 1)
+        self.assertIsNotNone(remaining[0]['sent_at'])
+        self.assertEqual((await main.reminders(self.user))['items'], [pending])
+
     async def test_timezone_modes(self):
         pool = main.app.state.pool
         when = datetime.now(UTC) + timedelta(days=2)

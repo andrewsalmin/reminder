@@ -53,6 +53,30 @@ export function createDemo(storage, zone, clock = Date.now) {
     const state = JSON.parse(storage.getItem(key))
     const now = clock()
     const items = state.items.filter(item => Date.parse(item.remind_at) > now)
+    const changed = !state.history || items.length !== state.items.length
+    if (!state.history) {
+      state.history = ['Забрать посылку', 'Записаться к врачу', 'Оплатить парковку'].map((text, i) => {
+        const at = new Date(now - [60, 1500, 2940][i] * 60000).toISOString()
+        return {id:state.nextId++, text, remind_at:at, sent_at:i === 0 ? at : null, failed_at:i === 1 ? at : null}
+      })
+    }
+    if (items.length !== state.items.length) {
+      for (const item of state.items) {
+        if (Date.parse(item.remind_at) <= now) state.history.push({...item, sent_at:item.remind_at, failed_at:null})
+      }
+      state.items = items
+    }
+    if (changed) write(state)
+    if (path === 'history') {
+      const stamp = i => Date.parse(i.sent_at || i.failed_at || i.remind_at)
+      return state.history.sort((a,b) => stamp(b) - stamp(a) || b.id - a.id)
+    }
+    if (path === 'history/delete') {
+      const ids = new Set(body)
+      const history = state.history.filter(i => !ids.has(i.id))
+      write({...state, history})
+      return {deleted:state.history.length - history.length}
+    }
     if (path === 'reminders' && method === 'GET') {
       return {timezone: state.timezone, items: items.sort((a,b) => a.remind_at.localeCompare(b.remind_at))}
     }

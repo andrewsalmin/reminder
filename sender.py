@@ -51,7 +51,7 @@ async def send_due_reminders(bot: Bot, conn: asyncpg.Connection, stop: asyncio.E
                 return 60
             except (TelegramBadRequest, TelegramForbiddenError, TelegramNotFound) as exc:
                 await conn.execute("""
-                    UPDATE reminders SET failed_at=now(), attempts=attempts+1 WHERE id=$1
+                    UPDATE reminders SET failed_at=clock_timestamp(), attempts=attempts+1 WHERE id=$1
                 """, rid)
                 logger.warning("Reminder %s failed permanently (%s)", rid, type(exc).__name__)
             except (TelegramAPIError, TimeoutError, OSError) as exc:
@@ -60,7 +60,7 @@ async def send_due_reminders(bot: Bot, conn: asyncpg.Connection, stop: asyncio.E
                 logger.warning("Reminder %s deferred (%s)", rid, type(exc).__name__)
             else:
                 await conn.execute("""
-                    UPDATE reminders SET sent=true, retry_at=NULL WHERE id=$1
+                    UPDATE reminders SET sent=true, sent_at=clock_timestamp(), retry_at=NULL WHERE id=$1
                 """, rid)
                 logger.info("Sent reminder %s", rid)
     return INTERVAL

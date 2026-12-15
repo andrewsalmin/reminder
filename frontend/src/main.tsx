@@ -7,6 +7,7 @@ import './style.css'
 import { randomPlaceholder } from './examples'
 
 type Page = 'list' | 'edit' | 'settings'
+type Past = Pick<Item, 'id' | 'text' | 'remind_at'> & {sent_at:string|null, failed_at:string|null}
 type Run = (work: () => Promise<void>) => void
 const names: Record<string, string> = {
   'Europe/Moscow': 'Москва', 'Asia/Yekaterinburg': 'Екатеринбург', 'Europe/Minsk': 'Минск',
@@ -21,17 +22,18 @@ function zoneInfo(zone: string, day?: string) {
 }
 function heading(day: string, today: string) {
   const date = new Date(day + 'T12:00:00')
-  const label = day === today ? 'Сегодня' : day === tomorrow(today) ? 'Завтра' :
+  const label = day === today ? 'Сегодня' : day === tomorrow(today) ? 'Завтра' : tomorrow(day) === today ? 'Вчера' :
     date.toLocaleDateString('ru', {weekday: 'long'})
   return label + ', ' + date.toLocaleDateString('ru', {day: 'numeric', month: 'long',
     year: day.slice(0,4) === today.slice(0,4) ? undefined : 'numeric'})
 }
 
-function Editor({item, zone, run, finish, remove}: {
+function Editor({item, zone, run, finish, remove, draft}: {
+  draft: string
   item?: Item, zone: string, run: Run, finish: () => Promise<void>, remove: (items: Item[]) => void
 }) {
   const initial = item ? local(zone, new Date(item.remind_at)) : {date:'', time:''}
-  const [text, setText] = useState(item?.text ?? '')
+  const [text, setText] = useState(item?.text ?? draft)
   const [placeholder] = useState(() => item ? 'Текст напоминания' : randomPlaceholder())
   const [date, setDate] = useState(initial.date)
   const [time, setTime] = useState(initial.time)
@@ -39,7 +41,7 @@ function Editor({item, zone, run, finish, remove}: {
   const key = useRef({payload: '', id: ''})
   const today = local(zone).date
   useEffect(() => {
-    if (!text.trim().includes(' ') || (item && item.text === text)) return
+    if (!text.trim().includes(' ') || (item?.text ?? draft) === text) return
     let active = true
     const timer = setTimeout(() => {
       api<Suggestion | null>('suggest', {text}).then(s => {
@@ -47,7 +49,7 @@ function Editor({item, zone, run, finish, remove}: {
       }).catch(() => {})
     }, 450)
     return () => { active = false; clearTimeout(timer) }
-  }, [text, item])
+  }, [text, item, draft])
   function delay(minutes: number) {
     const next = local(zone, new Date(Date.now() + minutes * 60000))
     setDate(next.date)
@@ -92,13 +94,13 @@ function Editor({item, zone, run, finish, remove}: {
     </section>
     <small>{zoneInfo(zone, date)}</small>
     <div className="choices">
-      <button type="button" onClick={() => delay(15)}>+15 мин</button>
-      <button type="button" onClick={() => delay(60)}>+1 час</button>
-      <button type="button" onClick={() => setDate(tomorrow(today))}>Завтра</button>
+      <button type="button" onClick={() => delay(15)}><span>+15 мин</span></button>
+      <button type="button" onClick={() => delay(60)}><span>+1 час</span></button>
+      <button type="button" onClick={() => setDate(tomorrow(today))}><span>Завтра</span></button>
     </div>
-    {item && <button type="button" className="danger" onClick={() => remove([item])}><Trash2/>Удалить</button>}
+    {item && <button type="button" className="danger" onClick={() => remove([item])}><Trash2/><span>Удалить</span></button>}
     <footer><button className="primary" disabled={!text.trim() || !date || !time}>
-      {item ? 'Сохранить изменения' : 'Создать напоминание'}
+      <span>{item ? 'Сохранить изменения' : 'Создать напоминание'}</span>
     </button></footer>
   </form>
 }
@@ -144,8 +146,8 @@ function ZoneDialog({zone, target, example, cancel, apply}: {
       </label>)}
       <p>Пример для ближайшего напоминания. Выбор действует на все будущие напоминания.</p>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" onClick={confirmChange}>{saving ? 'Сохраняем…' : 'Применить'}</button>
-      <button className="cancel" onClick={cancel}>Отмена</button>
+      <button className="primary" onClick={confirmChange}><span>{saving ? 'Сохраняем…' : 'Применить'}</span></button>
+      <button className="cancel" onClick={cancel}><span>Отмена</span></button>
     </fieldset>
   </dialog>
 }
@@ -208,8 +210,8 @@ function Preferences({zone, run, refresh, writable, grant, items, remove}: {
     </section>
     <Help year={Number(local(zone).date.slice(0, 4)) + 1}/>
     {items.length > 0 && <details><summary><ListChecks/>Управление списком<ChevronRight/></summary>
-      <button onClick={() => remove([items[0]])}><Clock3 aria-hidden="true"/>Удалить ближайшее</button>
-      <button onClick={() => remove(items)}><Trash2 aria-hidden="true"/>Удалить все</button>
+      <button onClick={() => remove([items[0]])}><Clock3 aria-hidden="true"/><span>Удалить ближайшее</span></button>
+      <button onClick={() => remove(items)}><Trash2 aria-hidden="true"/><span>Удалить все предстоящие</span></button>
     </details>}
   </div>
 }
@@ -234,6 +236,8 @@ function Help({year}: {year: number}) {
     <p>Без даты напоминание назначается на сегодня. Если указанное время уже прошло, приложение предложит завтра. Если указать только день, время нужно выбрать вручную.</p>
     <h3>Как изменить напоминание</h3>
     <p>Нажмите на запись в списке, чтобы изменить текст, перенести или удалить напоминание.</p>
+    <h3>История</h3>
+    <p>Здесь видны отправленные напоминания и ошибки доставки. Нажмите на запись, чтобы удалить её или создать новое напоминание с тем же текстом. Очистка истории не затрагивает предстоящие напоминания и сообщения в чате.</p>
     <h3>Смена часового пояса</h3>
     <p>При смене часового пояса вы решаете, когда получать уже запланированные напоминания. Например, вы поставили напоминание на 09:00 в Екатеринбурге, а затем сменили часовой пояс на московский.</p>
     <ul>
@@ -244,7 +248,41 @@ function Help({year}: {year: number}) {
   </details>
 }
 
+function History({items, zone, repeat, remove}: {
+  items: Past[], zone: string, repeat: (text:string) => void, remove: (row?:Past) => void
+}) {
+  const [selected, select] = useState<number>()
+  const groups = new Map<string, Past[]>()
+  const stamp = (row:Past) => local(zone, new Date(row.sent_at || row.failed_at || row.remind_at))
+  for (const row of items) {
+    const day = stamp(row).date
+    if (!groups.has(day)) groups.set(day, [])
+    groups.get(day)!.push(row)
+  }
+  if (!items.length) return <div className="empty"><Clock3/><h2>История пуста</h2>Здесь появятся отправленные напоминания и ошибки доставки.</div>
+  return <>
+    {[...groups].map(([day, rows]) => <div key={day}>
+      <h2>{heading(day, local(zone).date).replace(', ', ' · ')}</h2>
+      <section className="reminders history">{rows.map(row => <div key={row.id}>
+        <button aria-expanded={selected === row.id} onClick={() => select(selected === row.id ? undefined : row.id)}>
+          <strong>{stamp(row).time}</strong>
+          <span>{row.text}<small className={row.failed_at ? 'failed' : ''}>
+            {row.failed_at ? 'Не отправлено' : row.sent_at ? 'Отправлено' : 'Отправлено · время по плану'}
+          </small></span><ChevronRight/>
+        </button>
+        {selected === row.id && <div className="history-actions">
+          <button onClick={() => repeat(row.text)}><Plus/><span>Создать снова</span></button>
+          <button onClick={() => remove(row)}><Trash2/><span>Удалить</span></button>
+        </div>}
+      </div>)}</section>
+    </div>)}
+    <button className="danger clear" onClick={() => remove()}><Trash2/><span>Очистить историю</span></button>
+  </>
+}
+
 function App() {
+  const [past, setPast] = useState<Past[] | null>(null)
+  const [draft, setDraft] = useState('')
   const [list, setList] = useState<List>()
   const [page, setPage] = useState<Page>('list')
   const [item, select] = useState<Item>()
@@ -260,8 +298,20 @@ function App() {
     catch (e) {setError(e instanceof Error ? e.message : 'Не удалось выполнить запрос')}
     finally {setBusy(false); lock.current = false}
   }
-  async function refresh() {setList(await api<List>('reminders'))}
-  async function finish() {await refresh(); setPage('list')}
+  async function refresh(history = past !== null) {
+    const [next, records] = await Promise.all([api<List>('reminders'), history ? api<Past[]>('history') : null])
+    setList(next)
+    setPast(records)
+  }
+  async function finish() {await refresh(false); setPage('list')}
+  function deletePast(row?: Past) {
+    if (!past || !confirm(row ? 'Удалить из истории «' + row.text + '»?' :
+      'Очистить историю (' + past.length + ')? Восстановить записи будет нельзя. Предстоящие напоминания сохранятся.')) return
+    run(async () => {
+      await api('history/delete', row ? [row.id] : past.map(i => i.id))
+      await refresh(true)
+    })
+  }
   useEffect(() => {run(async () => {setWritable(await login()); await refresh()})}, [])
   function back() {
     if (lock.current) return
@@ -288,7 +338,7 @@ function App() {
       clearInterval(timer)
     }
   }, [page, list])
-  function edit(i?: Item) {select(i); setPage('edit'); setError('')}
+  function edit(i?: Item, text = '') {select(i); setDraft(text); setPage('edit'); setError('')}
   function remove(items: Item[]) {
     if (!confirm(items.length === 1 ? 'Удалить «' + items[0].text + '»?' : 'Удалить все напоминания (' + items.length + ')?')) return
     run(async () => {
@@ -308,17 +358,22 @@ function App() {
     <fieldset disabled={busy}>
       <header className={page !== 'list' ? 'subpage' : undefined}>
         {page !== 'list' && !tg?.isVersionAtLeast('6.1') && <button aria-label="Назад" onClick={back}><ChevronLeft/></button>}
-        <h1 className={page === 'edit' && item ? 'edit-title' : undefined}>
-          {page === 'list' ? 'Напоминания' : page === 'settings' ? 'Настройки' : item ? 'Изменить напоминание' : 'Новое напоминание'}
-        </h1>
+        {page === 'list' ? <nav aria-label="Напоминания">
+          {['Предстоящие', 'История'].map((label, i) => <button key={label}
+            disabled={!list} aria-pressed={Boolean(i) === (past !== null)}
+            onClick={() => run(() => refresh(Boolean(i)))}><span>{label}</span></button>)}
+        </nav> : <h1 className={page === 'edit' && item ? 'edit-title' : undefined}>
+          {page === 'settings' ? 'Настройки' : item ? 'Изменить напоминание' : 'Новое напоминание'}
+        </h1>}
         {page === 'list' && list && <button aria-label="Настройки" onClick={() => setPage('settings')}><Settings/></button>}
       </header>
       {error && <p role="alert">{error}
         {list && page === 'list' && <button onClick={() => run(refresh)}>Обновить список</button>}
       </p>}
       {!list ? !error && <p>Загружаем…</p> : page === 'edit' ?
-        <Editor item={item} zone={zone} run={run} finish={finish} remove={remove}/> :
+        <Editor item={item} draft={draft} zone={zone} run={run} finish={finish} remove={remove}/> :
         page === 'settings' ? <Preferences zone={zone} run={run} refresh={refresh} writable={writable} grant={() => setWritable(true)} items={list.items} remove={remove}/> :
+        past !== null ? <History items={past} zone={zone} repeat={text => edit(undefined, text)} remove={deletePast}/> :
         <>
           {!writable && <button className="hint" onClick={() => setPage('settings')}>Проверить разрешение на уведомления ›</button>}
           {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Пока нет напоминаний</h2>Нажмите «Создать», чтобы добавить первое.</div>}
@@ -329,11 +384,33 @@ function App() {
               <span>{i.text}{i.retry_at && <small>Повторная отправка</small>}</span><ChevronRight/>
             </button>)}</section>
           </div>)}
-          <footer><button className="primary" onClick={() => edit()}><Plus/>Создать</button></footer>
+          <footer><button className="primary" onClick={() => edit()}><Plus/><span>Создать</span></button></footer>
         </>}
     </fieldset>
   </main>
 }
+
+// A WebView can keep :hover and :active on the last tapped control.
+let pressed: Element | null = null
+function releasePress() {
+  pressed?.classList.remove('touch-pressed')
+  pressed = null
+}
+document.addEventListener('pointerover', event => {
+  if (event.isPrimary) document.documentElement.classList.toggle('mouse', event.pointerType === 'mouse')
+})
+document.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.pointerType === 'mouse') return
+  releasePress()
+  if (event.target instanceof Element) {
+    pressed = event.target.closest('button:enabled, summary')
+    pressed?.classList.add('touch-pressed')
+  }
+})
+window.addEventListener('pointerup', releasePress, true)
+window.addEventListener('pointercancel', releasePress, true)
+window.addEventListener('blur', releasePress)
+document.addEventListener('visibilitychange', releasePress)
 
 function applyTheme() {
   const theme = localStorage.getItem('theme')
