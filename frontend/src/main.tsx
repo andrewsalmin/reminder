@@ -301,7 +301,7 @@ function History({items, zone, repeat, remove, busy}: {
         <button aria-expanded={selected === row.id} onClick={() => select(selected === row.id ? undefined : row.id)}>
           <strong>{stamp(row).time}</strong>
           <span>{row.text}<small className={row.failed_at ? 'failed' : ''}>
-            {row.failed_at ? 'Не отправлено' : row.sent_at ? 'Отправлено' : 'Отправлено · время по плану'}
+            {row.failed_at ? 'Не отправлено' : 'Отправлено'}
           </small></span><ChevronRight/>
         </button>
         {selected === row.id && <div className="history-actions">
@@ -376,7 +376,7 @@ function App() {
   }
   function deletePast(row?: Past) {
     if (!past || !confirm(row ? 'Удалить из истории «' + row.text + '»?' :
-      'Очистить историю (' + past.length + ')? Восстановить записи будет нельзя. Предстоящие напоминания сохранятся.')) return
+      'Очистить историю? Восстановить записи будет нельзя. Предстоящие напоминания сохранятся.')) return
     const ids = new Set(row ? [row.id] : past.map(i => i.id))
     run('past:' + (row?.id ?? 'all'), async () => {
       await api('history/delete', [...ids])
@@ -455,7 +455,7 @@ function App() {
           !error && <p role="status">Загружаем историю…</p>) :
         <>
           {!writable && <button className="hint" onClick={() => openPage('settings')}>Проверить разрешение на уведомления ›</button>}
-          {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Пока нет напоминаний</h2>Нажмите «Создать», чтобы добавить первое.</div>}
+          {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Нет предстоящих напоминаний</h2>Чтобы добавить напоминание, нажмите «Создать»</div>}
           {[...groups].map(([day, items]) => <div key={day}>
             <h2>{heading(day, local(zone).date).replace(', ', ' · ')}</h2>
             <section className="reminders">{items.map(i => <button key={i.id} onClick={() => edit(i)}>

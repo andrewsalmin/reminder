@@ -146,7 +146,6 @@ details summary + p {padding-top:6px}
 .help h3 {margin:20px var(--pad) 10px; font-size:1em}
 .help ul {margin:0 var(--pad) 16px; padding-left:1.15em; font-size:var(--note); color:var(--muted); font-weight:400}
 .help li + li {margin-top:8px}
-.help li::marker {color:var(--accent)}
 .help b {color:var(--text); font-weight:600}
 details p {padding:0 var(--pad); margin:0 0 16px; font-weight:400; line-height:1.5; font-size:var(--note); color:var(--muted)}
 details button {font-size:var(--note); padding:12px var(--pad); color:var(--danger); border-top:1px solid var(--line)}
