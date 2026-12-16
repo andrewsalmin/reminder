@@ -206,7 +206,7 @@ footer {
 }
 @media (orientation:landscape) and (max-height:510px) {
   :root {
-    --width:660px; --pad:12px; --gap:10px; --radius:14px;
+    --pad:clamp(16px,4vmin,20px); --gap:10px; --radius:14px;
     --body:17px; --note:15px; --row:48px;
     --bottom:max(8px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));
     --side:max(var(--pad),env(safe-area-inset-left),env(safe-area-inset-right),
@@ -215,26 +215,25 @@ footer {
   main {padding-top:6px; padding-inline:var(--side)}
   .page-list {padding-bottom:var(--bottom)}
   .page-list:has(.reminders):has(footer) {padding-bottom:calc(62px + var(--bottom))}
-  header {margin-bottom:8px}
+  header {margin-bottom:clamp(20px,5vmin,28px)}
+  .page-edit header {margin-bottom:8px}
   .subpage h1,.page-edit h1,.page-edit .edit-title {font-size:23px}
   nav button,.theme .choices button {font-size:16px}
-  h2 {font-size:18px; margin:14px 4px 7px}
+  h2 {font-size:18px; margin-top:clamp(24px,6.6vmin,34px)}
   section > button,summary,.history > div > button,.danger {padding-block:9px}
   .history > div > button,.preferences section > button:has(small) {min-height:58px}
   .history small {font-size:var(--note)}
-  .clear {margin-top:12px}
   .empty {max-width:34em; margin-top:clamp(10px,calc(25dvh - 50px),64px)}
   .empty svg {display:block; width:36px; height:36px; margin:auto}
   .empty h2 {margin:8px 0 5px}
   footer {padding:8px var(--side) var(--bottom); background:linear-gradient(transparent,var(--bg) 8px)}
-  .empty + footer {position:static; transform:none; padding:14px 0 0}
+  .empty + footer {position:static; transform:none; padding:32px 0 0}
   .primary {min-height:46px; font-size:17px}
   footer .primary {max-width:280px; margin:auto}
   textarea {height:76px; font-size:17px; padding:9px var(--pad)}
   form > small {padding-block:8px}
   .hint {padding:10px}
   .choices {margin-bottom:4px}
-  .theme .choices {margin-top:8px}
   .picker {max-height:max(145px,50dvh)}
   .picker input {padding-block:10px; font-size:16px}
   .zone-dialog {width:min(560px,94%); padding:12px 16px 4px}
