@@ -404,7 +404,7 @@ function App() {
     document.addEventListener('visibilitychange', resume)
     const timer = setInterval(() => {
       if (list?.items.some(i => Date.parse(i.retry_at || i.remind_at) <= Date.now())) resume()
-    }, 15000)
+    }, 3000)
     return () => {
       document.removeEventListener('visibilitychange', resume)
       clearInterval(timer)
