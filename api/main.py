@@ -182,6 +182,7 @@ async def timezone(zone: Zone, user: User, mode: Literal["instant", "local", "em
     async with app.state.pool.acquire() as conn, conn.transaction():
         old = await conn.fetchval("SELECT timezone FROM users WHERE id=$1 FOR UPDATE", user["id"])
         if old == zone:
+            await conn.execute("UPDATE users SET timezone_configured=TRUE WHERE id=$1", user["id"])
             return zone
         if old != (source or user["timezone"]):
             raise HTTPException(409, "Часовой пояс изменился. Обновите список и повторите выбор")
@@ -206,5 +207,5 @@ async def timezone(zone: Zone, user: User, mode: Literal["instant", "local", "em
             if changes:
                 await conn.executemany(
                     "UPDATE reminders SET remind_at=$1, version=version+1 WHERE id=$2", changes)
-        await conn.execute("UPDATE users SET timezone=$1 WHERE id=$2", zone, user["id"])
+        await conn.execute("UPDATE users SET timezone=$1, timezone_configured=TRUE WHERE id=$2", zone, user["id"])
     return zone

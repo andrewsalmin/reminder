@@ -24,10 +24,10 @@ class TimezoneSetupStates(StatesGroup):
     waiting_for_timezone_choice = State()
 
 @router.message(CommandStart())
-async def start(message: Message, state: FSMContext, is_new_user: bool = False) -> None:
+async def start(message: Message, state: FSMContext, needs_timezone: bool = False) -> None:
     await state.clear()
     text = 'Привет! 👋\nВыбери часовой пояс, чтобы получать напоминания по местному времени.'
-    if is_new_user and not (message.text or '').startswith(('/start', '/set_timezone')):
+    if needs_timezone and not (message.text or '').startswith(('/start', '/set_timezone')):
         text += '\n\nПосле настройки отправь своё сообщение ещё раз.'
     await message.answer(text, reply_markup=keyboards.set_timezone_kb)
     await state.set_state(TimezoneSetupStates.waiting_for_timezone_setting_method)

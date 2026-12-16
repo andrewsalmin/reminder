@@ -2,12 +2,12 @@ import asyncio
 from os import getenv
 
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import MagicData
+from aiogram.filters import MagicData, StateFilter
 from aiogram.fsm.storage.memory import MemoryStorage
 from dotenv import load_dotenv
 
 from handlers import register_handlers
-from handlers.set_timezone_handlers import start
+from handlers.set_timezone_handlers import TimezoneSetupStates, start
 from middlewares.db import DbConnectionMiddleware
 from utils.db import create_db_pool
 from utils.logger import setup_logger
@@ -18,7 +18,7 @@ def build_dispatcher(pool) -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage())
     # Registration must run before any command filter, including /cancel.
     dp.message.outer_middleware(DbConnectionMiddleware(pool))
-    dp.message.register(start, MagicData(F.is_new_user))
+    dp.message.register(start, MagicData(F.needs_timezone), ~StateFilter(TimezoneSetupStates))
     register_handlers(dp)
     return dp
 

@@ -18,14 +18,14 @@ async def create_db_pool(dsn: str) -> AsyncIterator[asyncpg.Pool]:
         await pool.close()
 
 async def create_or_update_user(message: Message, conn: asyncpg.Connection) -> bool:
-    """Return True only when PostgreSQL inserts a new user."""
+    """Return whether the user still needs to choose a timezone."""
     return await conn.fetchval(
         '''
-        INSERT INTO users (telegram_id, username)
-        VALUES ($1, $2)
+        INSERT INTO users (telegram_id, username, timezone_configured)
+        VALUES ($1, $2, FALSE)
         ON CONFLICT (telegram_id) DO UPDATE
             SET username = EXCLUDED.username
-        RETURNING OLD.id IS NULL
+        RETURNING NOT timezone_configured
         ''',
         message.from_user.id,
         message.from_user.username,
@@ -97,7 +97,7 @@ async def update_timezone(telegram_id: int, timezone: str, conn: asyncpg.Connect
     await conn.execute(
         '''
         UPDATE users
-        SET timezone = $1
+        SET timezone = $1, timezone_configured = TRUE
         WHERE telegram_id = $2
         ''',
         timezone,
