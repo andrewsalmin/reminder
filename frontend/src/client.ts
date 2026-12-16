@@ -14,6 +14,7 @@ type TelegramApp = {
   isVersionAtLeast(version: string): boolean
   requestWriteAccess(callback: (ok: boolean) => void): void
   LocationManager?: {
+    isInited: boolean
     init(callback: () => void): void
     getLocation(callback: (position: Position | null) => void): void
   }
@@ -51,17 +52,19 @@ export async function locate() {
   let timer: number | undefined
   const pos = await new Promise<Position>((resolve, reject) => {
     const manager = tg?.LocationManager
-    const fail = () => reject(new Error('Геопозиция недоступна. Выберите город вручную'))
+    const fail = () => reject(new Error('Location unavailable'))
     timer = window.setTimeout(() => {
       timer = undefined
-      reject(new Error('Не удалось дождаться геопозиции. Повторите попытку или выберите город вручную'))
+      fail()
     }, 15000)
     if (manager && tg?.isVersionAtLeast('8.0')) {
-      manager.init(() => {
+      const requestPosition = () => {
         if (timer === undefined) return
         try { manager.getLocation(p => p ? resolve(p) : fail()) }
         catch { fail() }
-      })
+      }
+      if (manager.isInited) requestPosition()
+      else manager.init(requestPosition)
     } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(p => resolve(p.coords), fail, {timeout: 12000})
     } else fail()

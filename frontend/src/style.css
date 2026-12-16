@@ -134,6 +134,7 @@ form > .choices {margin-top:0}
 .preferences section > button,.preferences summary {padding-block:10px}
 .preferences section > button:has(small) {min-height:72px}
 .preferences small {display:flex; align-items:center; gap:6px; margin-top:5px}
+.preferences .location-error {color:var(--danger)}
 .success {background:#13b969; color:white; padding:3px; border-radius:50%; stroke-width:3; width:1.12em; height:1.12em}
 .theme {padding:var(--pad)}
 .theme .choices {

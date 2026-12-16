@@ -176,6 +176,7 @@ function Preferences({zone, actions, refresh, writable, grant}: {
   const {busy, run} = actions
   const choice = useRef(0)
   const [locationStatus, setLocationStatus] = useState('')
+  const [locationError, setLocationError] = useState('')
   useEffect(() => () => {choice.current++}, [])
   const [zones, setZones] = useState<string[]>([])
   const [query, search] = useState('')
@@ -194,14 +195,13 @@ function Preferences({zone, actions, refresh, writable, grant}: {
     const id = ++choice.current
     const byLocation = typeof value !== 'string'
     setLocationStatus('')
-    let target
-    try { target = await value }
-    catch (error) {
-      if (choice.current === id) throw error
+    setLocationError('')
+    const target = byLocation ? await value.catch(() => null) : value
+    if (choice.current !== id) return
+    if (!target) {
+      setLocationError('Не удалось определить часовой пояс по геолокации. Попробуйте ещё раз. Город или часовой пояс можно выбрать вручную.')
       return
     }
-    if (choice.current !== id) return
-    if (!target) throw new Error('Выберите часовой пояс вручную')
     if (target === zone) {
       if (byLocation) setLocationStatus(`Уже выбран верный часовой пояс — ${zoneLabel(zone)}`)
       setZones([])
@@ -241,7 +241,11 @@ function Preferences({zone, actions, refresh, writable, grant}: {
             <button key={z} disabled={busy(z)} onClick={() => run(z, () => choose(z))}>{zoneLabel(z)}</button>)}
       </div>}
       <button disabled={busy('locate')} onClick={() => run('locate', () => choose(locate()))}>
-        <MapPin/><span>По геолокации<small role="status">{busy('locate') ? 'Определяем часовой пояс…' : locationStatus}</small></span><ChevronRight/>
+        <MapPin/><span>По геолокации
+          <small role="status" className={locationError ? 'location-error' : undefined}>
+            {busy('locate') ? 'Определяем часовой пояс…' : locationError || locationStatus}
+          </small>
+        </span><ChevronRight/>
       </button>
     </section>
     <section><button disabled={writable || busy('grant')} onClick={() => {
@@ -387,7 +391,7 @@ function App() {
   }
   function deletePast(row?: Past) {
     if (!past || !confirm(row ? 'Удалить из истории «' + row.text + '»?' :
-      'Очистить историю? Восстановить записи будет нельзя. Предстоящие напоминания сохранятся.')) return
+      'Очистить историю? Это действие нельзя отменить. Предстоящие напоминания сохранятся.')) return
     const ids = new Set(row ? [row.id] : past.map(i => i.id))
     run('past:' + (row?.id ?? 'all'), async () => {
       await api('history/delete', [...ids])
@@ -429,7 +433,7 @@ function App() {
   }
   function edit(i?: Item, text = '') {select(i); setDraft(text); openPage('edit')}
   function remove(items: Item[], key: string) {
-    if (!confirm(items.length === 1 ? 'Удалить «' + items[0].text + '»?' : 'Удалить все предстоящие напоминания (' + items.length + ')?')) return
+    if (!confirm(key === 'all' ? 'Удалить все предстоящие напоминания? Это действие нельзя отменить.' : 'Удалить «' + items[0].text + '»?')) return
     run(key, async () => {
       await api('reminders/delete', items.map(({id,version}) => ({id,version})))
       await finish()
