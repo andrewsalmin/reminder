@@ -5,13 +5,15 @@
   --line:#e3e4eb; --arrow:#767987; --accent:#0563e9; --tint:#e5ecfa;
   --primary:#076afd; --danger:#cf3446; --segment:#e6e8f0;
   --width:510px;
-  --pad:clamp(16px,4vw,20px);
-  --gap:clamp(12px,3.5vw,18px);
+  --unit:1vw;
+  --pad:clamp(16px,4 * var(--unit),20px);
+  --gap:clamp(12px,3.5 * var(--unit),18px);
   --bottom:max(20px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));
   --row:clamp(54px,13.5vw,68px);
-  --radius:clamp(16px,4vw,21px);
-  --body:clamp(17px,4.4vw,22px);
-  --note:clamp(15px,3.7vw,18px);
+  --radius:clamp(16px,4 * var(--unit),21px);
+  --body:clamp(17px,4.4 * var(--unit),22px);
+  --note:clamp(15px,3.7 * var(--unit),18px);
+  --tab:clamp(14px,3.9 * var(--unit),19px);
   color:var(--text); background:var(--bg);
   -webkit-text-size-adjust:100%;
   -webkit-tap-highlight-color:transparent;
@@ -50,7 +52,7 @@ nav {
   border-radius:17px; background:var(--segment);
 }
 nav button {
-  justify-content:center; text-align:center; font-size:clamp(14px,3.9vw,19px);
+  justify-content:center; text-align:center; font-size:var(--tab);
   font-weight:600; border-radius:13px; padding:8px 3px; color:var(--muted);
 }
 nav button[aria-pressed=true] {background:var(--primary); color:white}
@@ -137,7 +139,7 @@ form > .choices {margin-top:0}
 button > span:not(:has(small)),.schedule-hint strong {text-box:trim-both cap alphabetic}
 .theme .choices button {
   display:grid; place-items:center; text-align:center; padding:0; line-height:1;
-  background:transparent; border-radius:11px; font-weight:500; font-size:clamp(14px,3.9vw,19px);
+  background:transparent; border-radius:11px; font-weight:500; font-size:var(--tab);
 }
 details summary {list-style:none}
 summary::-webkit-details-marker {display:none}
@@ -167,7 +169,7 @@ details button svg {width:calc(1.22 * var(--body))}
 .zone-dialog .cancel {justify-content:center; color:var(--accent); margin-top:4px}
 .zone-dialog [role=alert] {color:var(--danger); background:var(--bg); position:static}
 .picker {max-height:38dvh; overflow:auto; font-size:var(--note); border-bottom:1px solid var(--line)}
-.picker input {position:sticky; top:0; background:var(--segment); padding:14px var(--pad); width:100%}
+.picker input {position:sticky; top:0; background:var(--segment); padding:14px var(--pad); width:100%; font-size:max(16px,var(--note))}
 .picker button {padding:12px var(--pad); font-weight:400; color:var(--accent); overflow-wrap:anywhere}
 footer {
   position:fixed; bottom:0; left:50%; width:min(100%,var(--width)); transform:translateX(-50%);
@@ -206,8 +208,8 @@ footer {
 }
 @media (orientation:landscape) and (max-height:510px) {
   :root {
-    --pad:clamp(16px,4vmin,20px); --gap:10px; --radius:14px;
-    --body:17px; --note:15px; --row:48px;
+    --unit:1vmin;
+    --row:48px;
     --bottom:max(8px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));
     --side:max(var(--pad),env(safe-area-inset-left),env(safe-area-inset-right),
       var(--tg-safe-area-inset-left,0px),var(--tg-safe-area-inset-right,0px));
@@ -218,25 +220,23 @@ footer {
   header {margin-bottom:clamp(20px,5vmin,28px)}
   .page-edit header {margin-bottom:8px}
   .subpage h1,.page-edit h1,.page-edit .edit-title {font-size:23px}
-  nav button,.theme .choices button {font-size:16px}
   h2 {font-size:18px; margin-top:clamp(24px,6.6vmin,34px)}
   section > button,summary,.history > div > button,.danger {padding-block:9px}
   .history > div > button,.preferences section > button:has(small) {min-height:58px}
-  .history small {font-size:var(--note)}
   .empty {max-width:34em; margin-top:clamp(10px,calc(25dvh - 50px),64px)}
   .empty svg {display:block; width:36px; height:36px; margin:auto}
   .empty h2 {margin:8px 0 5px}
   footer {padding:8px var(--side) var(--bottom); background:linear-gradient(transparent,var(--bg) 8px)}
   .empty + footer {position:static; transform:none; padding:32px 0 0}
-  .primary {min-height:46px; font-size:17px}
-  footer .primary {max-width:280px; margin:auto}
-  textarea {height:76px; font-size:17px; padding:9px var(--pad)}
+  .primary {min-height:46px; padding-block:6px}
+  .page-edit footer .primary {max-width:280px; margin:auto}
+  textarea {height:76px; padding-block:9px}
   form > small {padding-block:8px}
-  .hint {padding:10px}
+  .hint {padding-block:10px}
   .choices {margin-bottom:4px}
   .picker {max-height:max(145px,50dvh)}
-  .picker input {padding-block:10px; font-size:16px}
-  .zone-dialog {width:min(560px,94%); padding:12px 16px 4px}
+  .picker input {padding-block:10px}
+  .zone-dialog {width:min(560px,94%); padding-block:12px 4px}
   .zone-dialog h2 {font-size:19px}
   .zone-dialog p {margin:6px 0}
   .zone-dialog label {padding-block:8px}
@@ -247,6 +247,10 @@ footer {
   form {display:grid; grid-template-columns:1fr 1fr; column-gap:12px; align-items:center}
   form > * {grid-column:1 / -1}
   form > .danger,form > .danger + footer {grid-column:auto}
+}
+@media (orientation:landscape) and (min-width:560px) and (min-height:420px) and (max-height:510px) {
+  .schedule label {display:grid; grid-template-columns:auto 1fr auto; row-gap:3px}
+  .schedule span {grid-column:1 / -1; grid-row:2; margin:0; text-align:left}
 }
 @media (min-width:560px) and (max-height:350px) {
   textarea {height:64px; margin-bottom:8px; padding-block:7px}
