@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Globe, ListChecks, MapPin, Plus, Settings, Trash2 } from 'lucide-react'
+import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Globe, MapPin, Plus, Settings, Trash2 } from 'lucide-react'
 import { api, deviceZone, Item, List, locate, login, Suggestion, tg } from './client'
 import { local, tomorrow, suggestionPreview } from './schedule'
 import './style.css'
@@ -170,12 +170,12 @@ function ZoneDialog({zone, target, example, cancel, apply}: {
   </dialog>
 }
 
-function Preferences({zone, actions, refresh, writable, grant, items, remove}: {
+function Preferences({zone, actions, refresh, writable, grant}: {
   zone: string, actions: Actions, refresh: () => Promise<void>, writable: boolean, grant: () => void
-  items: Item[], remove: Remove
 }) {
   const {busy, run} = actions
   const choice = useRef(0)
+  const [locationStatus, setLocationStatus] = useState('')
   useEffect(() => () => {choice.current++}, [])
   const [zones, setZones] = useState<string[]>([])
   const [query, search] = useState('')
@@ -192,10 +192,22 @@ function Preferences({zone, actions, refresh, writable, grant, items, remove}: {
   }
   async function choose(value: string | Promise<string | null>) {
     const id = ++choice.current
-    const target = await value
+    const byLocation = typeof value !== 'string'
+    setLocationStatus('')
+    let target
+    try { target = await value }
+    catch (error) {
+      if (choice.current === id) throw error
+      return
+    }
     if (choice.current !== id) return
     if (!target) throw new Error('Выберите часовой пояс вручную')
-    if (target === zone) {setZones([]); search(''); return}
+    if (target === zone) {
+      if (byLocation) setLocationStatus(`Уже выбран верный часовой пояс — ${zoneLabel(zone)}`)
+      setZones([])
+      search('')
+      return
+    }
     const latest = await api<List>('reminders')
     if (choice.current !== id) return
     if (latest.timezone !== zone) {
@@ -207,6 +219,7 @@ function Preferences({zone, actions, refresh, writable, grant, items, remove}: {
     else {
       await changeZone(target, 'empty')
       await refresh()
+      if (byLocation && id === choice.current) setLocationStatus(`Часовой пояс изменён — ${zoneLabel(target)}`)
     }
   }
   return <div className="preferences">
@@ -227,7 +240,9 @@ function Preferences({zone, actions, refresh, writable, grant, items, remove}: {
           (zoneLabel(z) + ' ' + z).toLowerCase().includes(query.toLowerCase())).map(z =>
             <button key={z} disabled={busy(z)} onClick={() => run(z, () => choose(z))}>{zoneLabel(z)}</button>)}
       </div>}
-      <button disabled={busy('locate')} onClick={() => run('locate', () => choose(locate()))}><MapPin/>По геолокации<ChevronRight/></button>
+      <button disabled={busy('locate')} onClick={() => run('locate', () => choose(locate()))}>
+        <MapPin/><span>По геолокации<small role="status">{busy('locate') ? 'Определяем часовой пояс…' : locationStatus}</small></span><ChevronRight/>
+      </button>
     </section>
     <section><button disabled={writable || busy('grant')} onClick={() => {
       const telegram = tg
@@ -243,10 +258,6 @@ function Preferences({zone, actions, refresh, writable, grant, items, remove}: {
         }}><span>{t}</span></button>)}</div>
     </section>
     <Help year={Number(local(zone).date.slice(0, 4)) + 1}/>
-    {items.length > 0 && <details><summary><ListChecks/>Управление списком<ChevronRight/></summary>
-      <button disabled={busy('nearest')} onClick={() => remove([items[0]], 'nearest')}><Clock3 aria-hidden="true"/><span>Удалить ближайшее</span></button>
-      <button disabled={busy('all')} onClick={() => remove(items, 'all')}><Trash2 aria-hidden="true"/><span>Удалить все предстоящие</span></button>
-    </details>}
   </div>
 }
 
@@ -418,7 +429,7 @@ function App() {
   }
   function edit(i?: Item, text = '') {select(i); setDraft(text); openPage('edit')}
   function remove(items: Item[], key: string) {
-    if (!confirm(items.length === 1 ? 'Удалить «' + items[0].text + '»?' : 'Удалить все напоминания (' + items.length + ')?')) return
+    if (!confirm(items.length === 1 ? 'Удалить «' + items[0].text + '»?' : 'Удалить все предстоящие напоминания (' + items.length + ')?')) return
     run(key, async () => {
       await api('reminders/delete', items.map(({id,version}) => ({id,version})))
       await finish()
@@ -450,12 +461,15 @@ function App() {
       </p>}
       {!list ? !error && <p>Загружаем…</p> : page === 'edit' ?
         <Editor item={item} draft={draft} zone={zone} actions={actions} finish={finish} remove={remove}/> :
-        page === 'settings' ? <Preferences zone={zone} actions={actions} refresh={refresh} writable={writable} grant={() => setWritable(true)} items={list.items} remove={remove}/> :
+        page === 'settings' ? <Preferences zone={zone} actions={actions} refresh={refresh} writable={writable} grant={() => setWritable(true)}/> :
         showHistory ? (past ? <History busy={busy} items={past} zone={zone} repeat={text => edit(undefined, text)} remove={deletePast}/> :
           !error && <p role="status">Загружаем историю…</p>) :
         <>
           {!writable && <button className="hint" onClick={() => openPage('settings')}>Проверить разрешение на уведомления ›</button>}
           {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Нет предстоящих напоминаний</h2>Чтобы добавить напоминание, нажмите «Создать»</div>}
+          {list.items.length > 0 && <button className="danger clear" disabled={busy('all')} onClick={() => remove(list.items, 'all')}>
+            <Trash2/><span>Удалить все предстоящие</span>
+          </button>}
           {[...groups].map(([day, items]) => <div key={day}>
             <h2>{heading(day, local(zone).date).replace(', ', ' · ')}</h2>
             <section className="reminders">{items.map(i => <button key={i.id} onClick={() => edit(i)}>

@@ -48,14 +48,23 @@ export async function login() {
 }
 
 export async function locate() {
+  let timer: number | undefined
   const pos = await new Promise<Position>((resolve, reject) => {
     const manager = tg?.LocationManager
     const fail = () => reject(new Error('Геопозиция недоступна. Выберите город вручную'))
+    timer = window.setTimeout(() => {
+      timer = undefined
+      reject(new Error('Не удалось дождаться геопозиции. Повторите попытку или выберите город вручную'))
+    }, 15000)
     if (manager && tg?.isVersionAtLeast('8.0')) {
-      manager.init(() => manager.getLocation(p => p ? resolve(p) : fail()))
+      manager.init(() => {
+        if (timer === undefined) return
+        try { manager.getLocation(p => p ? resolve(p) : fail()) }
+        catch { fail() }
+      })
     } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(p => resolve(p.coords), fail, {timeout: 12000})
     } else fail()
-  })
+  }).finally(() => window.clearTimeout(timer))
   return api<string | null>('locate', {lat: pos.latitude, lng: pos.longitude})
 }

@@ -154,8 +154,6 @@ details summary + p {padding-top:6px}
 .help li + li {margin-top:8px}
 .help b {color:var(--text); font-weight:600}
 details p {padding:0 var(--pad); margin:0 0 16px; font-weight:400; line-height:1.5; font-size:var(--note); color:var(--muted)}
-details button {font-size:var(--note); padding:12px var(--pad); color:var(--danger); border-top:1px solid var(--line)}
-details button svg {width:calc(1.22 * var(--body))}
 .zone-dialog {
   width:min(420px,calc(100% - 32px)); max-height:90dvh; border:0; padding:20px 20px 8px;
   color:var(--text); background:var(--surface); border-radius:var(--radius); font-size:17px;
