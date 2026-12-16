@@ -295,6 +295,7 @@ function History({items, zone, repeat, remove, busy}: {
   }
   if (!items.length) return <div className="empty"><Clock3/><h2>История пуста</h2>Здесь появятся отправленные напоминания и ошибки доставки.</div>
   return <>
+    <button className="danger clear" disabled={busy('past:all')} onClick={() => remove()}><Trash2/><span>Очистить историю</span></button>
     {[...groups].map(([day, rows]) => <div key={day}>
       <h2>{heading(day, local(zone).date).replace(', ', ' · ')}</h2>
       <section className="reminders history">{rows.map(row => <div key={row.id}>
@@ -310,7 +311,6 @@ function History({items, zone, repeat, remove, busy}: {
         </div>}
       </div>)}</section>
     </div>)}
-    <button className="danger clear" disabled={busy('past:all')} onClick={() => remove()}><Trash2/><span>Очистить историю</span></button>
   </>
 }
 

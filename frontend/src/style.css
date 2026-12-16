@@ -31,7 +31,10 @@ main {
   font-size:var(--body);
 }
 .page-settings,.page-list {padding-bottom:var(--bottom)}
-.page-list:has(footer) {padding-bottom:0}
+.page-list:has(footer) {
+  --create-height:56px;
+  padding-bottom:calc(var(--create-height) + 24px + var(--bottom));
+}
 header,button,label,summary,.choices {display:flex; align-items:center; gap:var(--gap)}
 header {margin:0 0 clamp(20px,5 * var(--unit),28px); gap:4px}
 h1,h2 {margin:0; line-height:1.16}
@@ -172,7 +175,7 @@ details button svg {width:calc(1.22 * var(--body))}
 .picker {max-height:38dvh; overflow:auto; font-size:var(--note); border-bottom:1px solid var(--line)}
 .picker input {position:sticky; top:0; background:var(--segment); padding:14px var(--pad); width:100%; font-size:max(16px,var(--note))}
 .picker button {padding:12px var(--pad); font-weight:400; color:var(--accent); overflow-wrap:anywhere}
-.page-edit footer {
+footer {
   position:fixed; bottom:0; left:50%; width:min(100%,var(--width)); transform:translateX(-50%);
   background:linear-gradient(transparent,var(--bg) 16px); padding:18px var(--pad) var(--bottom); z-index:2;
 }
@@ -188,13 +191,7 @@ details button svg {width:calc(1.22 * var(--body))}
 .history-actions button:last-child {flex:1; color:var(--danger)}
 .history-actions span {padding:0}
 .history .failed {color:var(--danger)}
-.page-list footer {
-  position:sticky; bottom:0; z-index:2;
-  padding-bottom:var(--bottom); background:var(--bg);
-}
-.empty + footer {position:static}
-.page-list footer .primary {min-height:56px}
-.clear,.page-list footer {margin-top:24px}
+.page-list footer .primary {min-height:var(--create-height)}
 .clear {font-size:var(--note)}
 .primary:disabled {opacity:.48}
 .danger,[role=alert] {color:var(--danger)}
@@ -225,6 +222,7 @@ details button svg {width:calc(1.22 * var(--body))}
       var(--tg-safe-area-inset-left,0px),var(--tg-safe-area-inset-right,0px));
   }
   main {padding-top:6px; padding-inline:var(--side)}
+  .page-list footer {padding-inline:var(--side)}
   .page-edit header {margin-bottom:8px}
   .subpage h1,.page-edit h1,.page-edit .edit-title {font-size:23px}
   section > button,summary,.history > div > button,.page-edit .danger {padding-block:9px}
