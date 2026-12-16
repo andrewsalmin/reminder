@@ -329,6 +329,8 @@ function History({items, zone, repeat, remove, busy}: {
   </>
 }
 
+const loadingStatus = <p role="status">Загружаем данные…</p>
+
 function App() {
   const [showHistory, setShowHistory] = useState(false)
   const [past, setPast] = useState<Past[] | null>(null)
@@ -463,11 +465,11 @@ function App() {
       {error && <p role="alert">{error}
         {list && page === 'list' && <button onClick={() => reload()}>Обновить список</button>}
       </p>}
-      {!list ? !error && <p>Загружаем…</p> : page === 'edit' ?
+      {!list ? !error && loadingStatus : page === 'edit' ?
         <Editor item={item} draft={draft} zone={zone} actions={actions} finish={finish} remove={remove}/> :
         page === 'settings' ? <Preferences zone={zone} actions={actions} refresh={refresh} writable={writable} grant={() => setWritable(true)}/> :
         showHistory ? (past ? <History busy={busy} items={past} zone={zone} repeat={text => edit(undefined, text)} remove={deletePast}/> :
-          !error && <p role="status">Загружаем историю…</p>) :
+          !error && loadingStatus) :
         <>
           {!writable && <button className="hint" onClick={() => openPage('settings')}>Проверить разрешение на уведомления ›</button>}
           {!groups.size && <div className="empty"><Bell size={60} strokeWidth={1.6}/><h2>Нет предстоящих напоминаний</h2>Чтобы добавить напоминание, нажмите «Создать»</div>}
