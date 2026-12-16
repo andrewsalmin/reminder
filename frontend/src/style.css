@@ -30,12 +30,13 @@ main {
   padding:clamp(20px,5.8vw,32px) var(--pad) calc(108px + var(--bottom));
   font-size:var(--body);
 }
-.page-settings {padding-bottom:var(--bottom)}
+.page-settings,.page-list {padding-bottom:var(--bottom)}
+.page-list:has(footer) {padding-bottom:0}
 header,button,label,summary,.choices {display:flex; align-items:center; gap:var(--gap)}
-header {margin:0 0 clamp(20px,5vw,28px); gap:4px}
+header {margin:0 0 clamp(20px,5 * var(--unit),28px); gap:4px}
 h1,h2 {margin:0; line-height:1.16}
 h1 {flex:1; font-size:clamp(26px,8.2vw,42px); font-weight:750; letter-spacing:-.045em}
-h2 {margin:clamp(24px,6.6vw,34px) 4px 12px; color:var(--muted); font-size:clamp(18px,4.7vw,23px); font-weight:650; letter-spacing:-.02em}
+h2 {margin:clamp(24px,6.6 * var(--unit),34px) 4px 12px; color:var(--muted); font-size:clamp(18px,4.7 * var(--unit),23px); font-weight:650; letter-spacing:-.02em}
 h2::first-letter,.schedule span::first-letter {text-transform:uppercase}
 button,input,textarea {font:inherit; color:inherit; border:none; background:none; min-width:0}
 button,summary {cursor:pointer; text-align:left}
@@ -171,7 +172,7 @@ details button svg {width:calc(1.22 * var(--body))}
 .picker {max-height:38dvh; overflow:auto; font-size:var(--note); border-bottom:1px solid var(--line)}
 .picker input {position:sticky; top:0; background:var(--segment); padding:14px var(--pad); width:100%; font-size:max(16px,var(--note))}
 .picker button {padding:12px var(--pad); font-weight:400; color:var(--accent); overflow-wrap:anywhere}
-footer {
+.page-edit footer {
   position:fixed; bottom:0; left:50%; width:min(100%,var(--width)); transform:translateX(-50%);
   background:linear-gradient(transparent,var(--bg) 16px); padding:18px var(--pad) var(--bottom); z-index:2;
 }
@@ -187,7 +188,14 @@ footer {
 .history-actions button:last-child {flex:1; color:var(--danger)}
 .history-actions span {padding:0}
 .history .failed {color:var(--danger)}
-.clear {margin-top:24px; font-size:var(--note)}
+.page-list footer {
+  position:sticky; bottom:0; z-index:2;
+  padding-bottom:var(--bottom); background:var(--bg);
+}
+.empty + footer {position:static}
+.page-list footer .primary {min-height:56px}
+.clear,.page-list footer {margin-top:24px}
+.clear {font-size:var(--note)}
 .primary:disabled {opacity:.48}
 .danger,[role=alert] {color:var(--danger)}
 .danger {justify-content:center; background:var(--surface); padding:14px; border-radius:var(--radius)}
@@ -201,7 +209,9 @@ footer {
 }
 @media (max-height:510px) {
   main {padding-top:10px}
-  header {margin-bottom:12px}
+  @media (orientation:portrait) {
+    header {margin-bottom:12px}
+  }
   textarea {height:96px}
   .page-edit footer {position:static; transform:none; padding:8px 0}
   .page-edit {padding-bottom:var(--bottom)}
@@ -215,20 +225,14 @@ footer {
       var(--tg-safe-area-inset-left,0px),var(--tg-safe-area-inset-right,0px));
   }
   main {padding-top:6px; padding-inline:var(--side)}
-  .page-list {padding-bottom:var(--bottom)}
-  .page-list:has(.reminders):has(footer) {padding-bottom:calc(62px + var(--bottom))}
-  header {margin-bottom:clamp(20px,5vmin,28px)}
   .page-edit header {margin-bottom:8px}
   .subpage h1,.page-edit h1,.page-edit .edit-title {font-size:23px}
-  h2 {font-size:18px; margin-top:clamp(24px,6.6vmin,34px)}
-  section > button,summary,.history > div > button,.danger {padding-block:9px}
+  section > button,summary,.history > div > button,.page-edit .danger {padding-block:9px}
   .history > div > button,.preferences section > button:has(small) {min-height:58px}
   .empty {max-width:34em; margin-top:clamp(10px,calc(25dvh - 50px),64px)}
   .empty svg {display:block; width:36px; height:36px; margin:auto}
   .empty h2 {margin:8px 0 5px}
-  footer {padding:8px var(--side) var(--bottom); background:linear-gradient(transparent,var(--bg) 8px)}
-  .empty + footer {position:static; transform:none; padding:32px 0 0}
-  .primary {min-height:46px; padding-block:6px}
+  .page-edit .primary {min-height:46px; padding-block:6px}
   .page-edit footer .primary {max-width:280px; margin:auto}
   textarea {height:76px; padding-block:9px}
   form > small {padding-block:8px}
