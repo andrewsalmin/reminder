@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Clock3, Globe, MapPin, Plus, Settings, Trash2 } from 'lucide-react'
-import { api, deviceZone, Item, List, locate, login, Suggestion, tg } from './client'
+import { api, deviceZone, Item, List, locate, LocationError, login, Suggestion, tg } from './client'
 import { local, tomorrow, suggestionPreview } from './schedule'
 import './style.css'
 import { randomPlaceholder } from './examples'
@@ -196,8 +196,12 @@ function Preferences({zone, actions, refresh, writable, grant}: {
     const byLocation = typeof value !== 'string'
     setLocationStatus('')
     setLocationError('')
-    const target = byLocation ? await value.catch(() => null) : value
+    const target = byLocation ? await value.catch(error => error instanceof LocationError ? error : null) : value
     if (choice.current !== id) return
+    if (target instanceof LocationError) {
+      setLocationError(target.message)
+      return
+    }
     if (!target) {
       setLocationError('Не удалось определить часовой пояс по геолокации. Попробуйте ещё раз. Город или часовой пояс можно выбрать вручную.')
       return

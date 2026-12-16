@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const manager = {isInited: false}
+const manager = {isInited: false, isLocationAvailable: true}
 globalThis.window = {
   Telegram: {WebApp: {LocationManager: manager, isVersionAtLeast: () => true}},
   setTimeout, clearTimeout
@@ -37,4 +37,25 @@ test('a timeout allows retry and late coordinates are ignored', async t => {
   assert.equal(await locate(), 'UTC')
   late({latitude: 1, longitude: 1})
   assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('desktop uses browser coordinates when Telegram reports no location service', async t => {
+  manager.isInited = false
+  manager.init = ready => {
+    manager.isLocationAvailable = false
+    ready()
+  }
+  const native = t.mock.method(manager, 'getLocation', () => {})
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json('UTC'))
+  const browser = t.mock.fn(done => done({coords: {latitude: 51, longitude: 0}}))
+  Object.defineProperty(navigator, 'geolocation', {configurable: true, value: {getCurrentPosition: browser}})
+  t.after(() => { delete navigator.geolocation })
+  assert.equal(await locate(), 'UTC')
+  assert.equal(native.mock.callCount(), 0)
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body), {lat:51, lng:0})
+
+  Object.assign(manager, {isInited:true, isLocationAvailable:true, isAccessRequested:true, isAccessGranted:false})
+  native.mock.mockImplementation(done => done(null))
+  await assert.rejects(locate(), /Нет доступа/)
+  assert.equal(browser.mock.callCount(), 1)
 })

@@ -15,6 +15,9 @@ type TelegramApp = {
   requestWriteAccess(callback: (ok: boolean) => void): void
   LocationManager?: {
     isInited: boolean
+    isLocationAvailable: boolean
+    isAccessRequested: boolean
+    isAccessGranted: boolean
     init(callback: () => void): void
     getLocation(callback: (position: Position | null) => void): void
   }
@@ -48,11 +51,21 @@ export async function login() {
   return session.can_write
 }
 
+export class LocationError extends Error {}
+
 export async function locate() {
   let timer: number | undefined
   const pos = await new Promise<Position>((resolve, reject) => {
     const manager = tg?.LocationManager
-    const fail = () => reject(new Error('Location unavailable'))
+    const fail = () => reject(new LocationError('Геолокация недоступна. В разделе «Часовой пояс» выберите «Как на устройстве» или укажите город.'))
+    const denied = () => reject(new LocationError('Нет доступа к геолокации. Разрешите доступ к местоположению или выберите город в разделе «Часовой пояс».'))
+    const browserLocation = () => {
+      try {
+        if (!navigator.geolocation) return fail()
+        navigator.geolocation.getCurrentPosition(p => resolve(p.coords),
+          error => error.code === 1 ? denied() : fail(), {timeout: 12000})
+      } catch { fail() }
+    }
     timer = window.setTimeout(() => {
       timer = undefined
       fail()
@@ -60,14 +73,19 @@ export async function locate() {
     if (manager && tg?.isVersionAtLeast('8.0')) {
       const requestPosition = () => {
         if (timer === undefined) return
-        try { manager.getLocation(p => p ? resolve(p) : fail()) }
+        if (!manager.isLocationAvailable) return browserLocation()
+        try {
+          manager.getLocation(p => {
+            if (p) resolve(p)
+            else if (manager.isAccessRequested && !manager.isAccessGranted) denied()
+            else fail()
+          })
+        }
         catch { fail() }
       }
       if (manager.isInited) requestPosition()
       else manager.init(requestPosition)
-    } else if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(p => resolve(p.coords), fail, {timeout: 12000})
-    } else fail()
+    } else browserLocation()
   }).finally(() => window.clearTimeout(timer))
   return api<string | null>('locate', {lat: pos.latitude, lng: pos.longitude})
 }
