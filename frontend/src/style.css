@@ -204,6 +204,56 @@ footer {
   .page-edit footer {position:static; transform:none; padding:8px 0}
   .page-edit {padding-bottom:var(--bottom)}
 }
+@media (orientation:landscape) and (max-height:510px) {
+  :root {
+    --width:660px; --pad:12px; --gap:10px; --radius:14px;
+    --body:17px; --note:15px; --row:48px;
+    --bottom:max(8px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));
+    --side:max(var(--pad),env(safe-area-inset-left),env(safe-area-inset-right),
+      var(--tg-safe-area-inset-left,0px),var(--tg-safe-area-inset-right,0px));
+  }
+  main {padding-top:6px; padding-inline:var(--side)}
+  .page-list {padding-bottom:var(--bottom)}
+  .page-list:has(.reminders):has(footer) {padding-bottom:calc(62px + var(--bottom))}
+  header {margin-bottom:8px}
+  .subpage h1,.page-edit h1,.page-edit .edit-title {font-size:23px}
+  nav button,.theme .choices button {font-size:16px}
+  h2 {font-size:18px; margin:14px 4px 7px}
+  section > button,summary,.history > div > button,.danger {padding-block:9px}
+  .history > div > button,.preferences section > button:has(small) {min-height:58px}
+  .history small {font-size:var(--note)}
+  .clear {margin-top:12px}
+  .empty {max-width:34em; margin-top:clamp(10px,calc(25dvh - 50px),64px)}
+  .empty svg {display:block; width:36px; height:36px; margin:auto}
+  .empty h2 {margin:8px 0 5px}
+  footer {padding:8px var(--side) var(--bottom); background:linear-gradient(transparent,var(--bg) 8px)}
+  .empty + footer {position:static; transform:none; padding:14px 0 0}
+  .primary {min-height:46px; font-size:17px}
+  footer .primary {max-width:280px; margin:auto}
+  textarea {height:76px; font-size:17px; padding:9px var(--pad)}
+  form > small {padding-block:8px}
+  .hint {padding:10px}
+  .choices {margin-bottom:4px}
+  .theme .choices {margin-top:8px}
+  .picker {max-height:max(145px,50dvh)}
+  .picker input {padding-block:10px; font-size:16px}
+  .zone-dialog {width:min(560px,94%); padding:12px 16px 4px}
+  .zone-dialog h2 {font-size:19px}
+  .zone-dialog p {margin:6px 0}
+  .zone-dialog label {padding-block:8px}
+}
+@media (orientation:landscape) and (max-height:510px) and (min-width:560px) {
+  .schedule {display:grid; grid-template-columns:1.2fr 1fr}
+  .schedule label + label::before {inset:8px auto 8px 0; width:1px; height:auto}
+  form {display:grid; grid-template-columns:1fr 1fr; column-gap:12px; align-items:center}
+  form > * {grid-column:1 / -1}
+  form > .danger,form > .danger + footer {grid-column:auto}
+}
+@media (min-width:560px) and (max-height:350px) {
+  textarea {height:64px; margin-bottom:8px; padding-block:7px}
+  form > small {padding-block:5px}
+  .page-edit footer {padding:4px 0 0}
+}
 @media (max-width:355px) {
   :root {--pad:12px; --gap:10px}
   .schedule label {gap:6px}
